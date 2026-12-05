@@ -37,12 +37,14 @@ app.get('*', (req, res) => {
     res.sendFile(path.join(publicDir, 'index.html'));
 });
 
-// Start Server
-app.listen(PORT, () => {
-    console.log(`================================================`);
-    console.log(`  HALTEA Server running at http://localhost:${PORT}`);
-    console.log(`  Environment: ${process.env.NODE_ENV || 'development'}`);
-    console.log(`================================================`);
-});
+// Start Server (skip explicit listen when running as Vercel serverless function)
+if (!process.env.VERCEL) {
+    app.listen(PORT, () => {
+        console.log(`================================================`);
+        console.log(`  HALTEA Server running at http://localhost:${PORT}`);
+        console.log(`  Environment: ${process.env.NODE_ENV || 'development'}`);
+        console.log(`================================================`);
+    });
+}
 
 export default app;

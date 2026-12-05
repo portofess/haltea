@@ -1012,48 +1012,146 @@ async function handleClientSideMock(url, config = {}) {
 
     if (path === '/franchise/orders' || path.startsWith('/franchise/orders/')) {
         let orders = getMockStorage('franchise_orders', []);
+        const isActiveOrderStok = (st) => st !== 'menunggu' && st !== 'dibatalkan';
+        const adjustMockBarangStock = (items, hargaMaster, direction) => {
+            if (!Array.isArray(items) || items.length === 0) return;
+            const barangList = getMockStorage('barang', DEFAULT_BARANG);
+            let changed = false;
+            items.forEach(it => {
+                const qty = Math.max(0, Number(it.qty ?? it.qty_beli) || 0);
+                const gram = Math.max(1, Number(it.berat_gram) || 1000);
+                const delta = qty * gram * direction;
+                if (!delta) return;
+                const ref = (hargaMaster || []).find(h => String(h.id) === String(it.bahan_id) || (h.nama_bahan || '').toLowerCase() === (it.nama_bahan || '').toLowerCase());
+                const bId = it.barang_id || ref?.barang_id || null;
+                const nama = (it.nama_bahan || ref?.nama_bahan || '').toLowerCase();
+                let target = bId ? barangList.find(b => String(b.id) === String(bId)) : null;
+                if (!target && nama) {
+                    target = barangList.find(b => (b.nama_barang || '').toLowerCase() === nama)
+                        || barangList.find(b => (b.nama_barang || '').toLowerCase().includes(nama) || nama.includes((b.nama_barang || '').toLowerCase()));
+                }
+                if (target) {
+                    target.stok_gudang = Math.max(0, (parseFloat(target.stok_gudang) || 0) + delta);
+                    changed = true;
+                }
+            });
+            if (changed) setMockStorage('barang', barangList);
+        };
+        const buildMockOrderItems = (rawItems, hargaMaster) => {
+            let subtotalItems = 0, totalModal = 0;
+            const items = (rawItems || []).map(it => {
+                const qty = Math.max(1, Number(it.qty) || 1);
+                const beratGram = Math.max(1, Number(it.berat_gram) || 1000);
+                const sub = Math.round((Number(it.harga_satuan_mitra) || 0) * qty);
+                const ref = hargaMaster.find(h => String(h.id) === String(it.bahan_id) || (h.nama_bahan || '').toLowerCase() === (it.nama_bahan || '').toLowerCase());
+                const modalSub = ref ? Math.round((beratGram / (Number(ref.berat_paket_gram) || 1000)) * (Number(ref.harga_beli_supplier) || 0) * qty) : 0;
+                subtotalItems += sub;
+                totalModal += modalSub;
+                return {
+                    ...it,
+                    bahan_id: it.bahan_id || ref?.id || null,
+                    barang_id: it.barang_id || ref?.barang_id || null,
+                    berat_gram: beratGram,
+                    qty,
+                    subtotal_mitra: sub,
+                    modal_supplier_subtotal: modalSub,
+                    profit_margin: sub - modalSub
+                };
+            });
+            return { items, subtotalItems, totalModal };
+        };
+
         if (path === '/franchise/orders' && method === 'GET') {
-            const out = sessRole === 'mitra' ? orders.filter(o => String(o.mitra_id) === String(sessId)) : orders;
+            const out = (sessRole === 'mitra' ? orders.filter(o => String(o.mitra_id) === String(sessId)) : orders)
+                .slice()
+                .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || Number(b.id) - Number(a.id));
             return new Response(JSON.stringify(out), { status: 200 });
         }
         if (path === '/franchise/orders' && method === 'POST') {
             const hargaMaster = getMockStorage('franchise_harga', []);
-            let totalMitra = 0, totalModal = 0;
-            const items = (body.items || []).map(it => {
-                const qty = Math.max(1, Number(it.qty) || 1);
-                const sub = Math.round((Number(it.harga_satuan_mitra) || 0) * qty);
-                const ref = hargaMaster.find(h => String(h.id) === String(it.bahan_id));
-                const modalSub = ref ? Math.round(((Number(it.berat_gram) || 1000) / (Number(ref.berat_paket_gram) || 1000)) * (Number(ref.harga_beli_supplier) || 0) * qty) : 0;
-                totalMitra += sub;
-                totalModal += modalSub;
-                return { ...it, subtotal_mitra: sub, modal_supplier_subtotal: modalSub, profit_margin: sub - modalSub };
-            });
-            const noNota = `HT-${todayDateIso.replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+            const { items, subtotalItems, totalModal } = buildMockOrderItems(body.items || [], hargaMaster);
+            const showExtra = sessRole !== 'mitra' && Boolean(body.tampil_biaya_tambahan);
+            const ongkir = showExtra ? Math.max(0, Number(body.ongkir) || 0) : 0;
+            const diskon = showExtra ? Math.max(0, Number(body.diskon) || 0) : 0;
+            const totalMitra = Math.max(0, subtotalItems + ongkir - diskon);
+            const tgl = body.tanggal || todayDateIso;
+            const noNota = `HT-${tgl.replace(/-/g, '')}-${Math.floor(100 + Math.random() * 900)}`;
+            const statusOrder = sessRole === 'mitra' ? 'menunggu' : (body.status_order || 'selesai');
+            const shouldDeduct = isActiveOrderStok(statusOrder);
+            if (shouldDeduct) adjustMockBarangStock(items, hargaMaster, -1);
+
             const ord = {
                 id: Date.now(),
                 no_nota: noNota,
-                tanggal: body.tanggal || todayDateIso,
+                tanggal: tgl,
                 mitra_id: sessRole === 'mitra' ? sessId : (body.mitra_id || null),
                 nama_mitra: sessRole === 'mitra' ? (sessObj.nama_booth || sessObj.nama) : (body.nama_mitra || 'Mitra'),
                 items,
                 total_mitra: totalMitra,
                 total_modal_supplier: totalModal,
                 total_profit_stokis: totalMitra - totalModal,
-                status_order: sessRole === 'mitra' ? 'menunggu' : (body.status_order || 'selesai'),
+                ongkir,
+                diskon,
+                tampil_biaya_tambahan: showExtra,
+                metode_bayar: showExtra ? (body.metode_bayar || 'transfer') : 'transfer',
+                status_order: statusOrder,
                 status_bayar: sessRole === 'mitra' ? 'belum_lunas' : (body.status_bayar || 'lunas'),
+                stok_deducted: shouldDeduct,
                 catatan: body.catatan || ''
             };
             orders.unshift(ord);
             setMockStorage('franchise_orders', orders);
-            return new Response(JSON.stringify({ success: true, id: ord.id, no_nota: noNota }), { status: 201 });
+            return new Response(JSON.stringify({ success: true, id: ord.id, no_nota: noNota, total_mitra: totalMitra, stok_deducted: shouldDeduct }), { status: 201 });
         }
         const oid = path.split('/')[3];
         if (method === 'PUT') {
-            orders = orders.map(o => String(o.id) === String(oid) ? { ...o, status_order: body.status_order || o.status_order, status_bayar: body.status_bayar || o.status_bayar } : o);
+            const hargaMaster = getMockStorage('franchise_harga', []);
+            orders = orders.map(o => {
+                if (String(o.id) !== String(oid)) return o;
+                const oldItems = o.items || [];
+                const wasDeducted = Boolean(o.stok_deducted);
+                const nextStatus = body.status_order || o.status_order;
+                const shouldDeduct = isActiveOrderStok(nextStatus);
+                const hasNewItems = Array.isArray(body.items) && body.items.length > 0;
+                const built = hasNewItems
+                    ? buildMockOrderItems(body.items, hargaMaster)
+                    : { items: oldItems, subtotalItems: oldItems.reduce((s, it) => s + (Number(it.subtotal_mitra) || 0), 0), totalModal: Number(o.total_modal_supplier) || 0 };
+                if (wasDeducted) adjustMockBarangStock(oldItems, hargaMaster, +1);
+                if (shouldDeduct) adjustMockBarangStock(built.items, hargaMaster, -1);
+
+                const showExtra = body.tampil_biaya_tambahan !== undefined ? Boolean(body.tampil_biaya_tambahan) : Boolean(o.tampil_biaya_tambahan);
+                const ongkir = showExtra ? Math.max(0, Number(body.ongkir !== undefined ? body.ongkir : o.ongkir) || 0) : 0;
+                const diskon = showExtra ? Math.max(0, Number(body.diskon !== undefined ? body.diskon : o.diskon) || 0) : 0;
+                const totalMitra = Math.max(0, built.subtotalItems + ongkir - diskon);
+
+                return {
+                    ...o,
+                    tanggal: body.tanggal || o.tanggal,
+                    mitra_id: body.mitra_id !== undefined ? body.mitra_id : o.mitra_id,
+                    nama_mitra: body.nama_mitra !== undefined ? body.nama_mitra : o.nama_mitra,
+                    items: built.items,
+                    total_mitra: totalMitra,
+                    total_modal_supplier: built.totalModal,
+                    total_profit_stokis: totalMitra - built.totalModal,
+                    ongkir,
+                    diskon,
+                    tampil_biaya_tambahan: showExtra,
+                    metode_bayar: showExtra ? (body.metode_bayar || o.metode_bayar || 'transfer') : 'transfer',
+                    status_order: nextStatus,
+                    status_bayar: body.status_bayar || o.status_bayar,
+                    stok_deducted: shouldDeduct,
+                    catatan: body.catatan !== undefined ? body.catatan : o.catatan
+                };
+            });
             setMockStorage('franchise_orders', orders);
             return new Response(JSON.stringify({ success: true }), { status: 200 });
         }
         if (method === 'DELETE') {
+            const target = orders.find(o => String(o.id) === String(oid));
+            if (target && target.stok_deducted) {
+                const hargaMaster = getMockStorage('franchise_harga', []);
+                adjustMockBarangStock(target.items || [], hargaMaster, +1);
+            }
             orders = orders.filter(o => String(o.id) !== String(oid));
             setMockStorage('franchise_orders', orders);
             return new Response(JSON.stringify({ success: true }), { status: 200 });
@@ -1063,13 +1161,28 @@ async function handleClientSideMock(url, config = {}) {
     if (path === '/belanja' || path.startsWith('/belanja/')) {
         let list = getMockStorage('belanja_bahan', []);
         if (path === '/belanja' && method === 'GET') {
-            const out = sessRole === 'mitra'
+            const out = (sessRole === 'mitra'
                 ? list.filter(b => b.owner_role === 'mitra' && String(b.mitra_id) === String(sessId))
-                : list.filter(b => b.owner_role === 'admin');
+                : list.filter(b => b.owner_role === 'admin'))
+                .slice()
+                .sort((a, b) => String(b.tanggal || '').localeCompare(String(a.tanggal || '')) || Number(b.id) - Number(a.id));
             return new Response(JSON.stringify(out), { status: 200 });
         }
         if (path === '/belanja' && method === 'POST') {
-            const total = (body.items || []).reduce((s, it) => s + ((Number(it.qty_beli) || 0) * (Number(it.harga_aktual) || 0)), 0);
+            const cleanItems = (body.items || []).map(it => {
+                const qtyBeli = Math.max(0, Number(it.qty_beli) || 0);
+                const beratGram = Math.max(1, Number(it.berat_gram) || 1000);
+                const hargaAktual = Math.max(0, Number(it.harga_aktual) || 0);
+                return {
+                    ...it,
+                    satuan: it.satuan || 'Paket',
+                    berat_gram: beratGram,
+                    total_gram: Math.round(qtyBeli * beratGram),
+                    harga_per_gram: Math.round((hargaAktual / beratGram) * 100) / 100,
+                    subtotal: Math.round(qtyBeli * hargaAktual)
+                };
+            });
+            const total = cleanItems.reduce((s, it) => s + it.subtotal, 0);
             const row = {
                 id: Date.now(),
                 tanggal: body.tanggal || todayDateIso,
@@ -1077,10 +1190,33 @@ async function handleClientSideMock(url, config = {}) {
                 mitra_id: sessRole === 'mitra' ? sessId : null,
                 sumber: body.sumber || 'manual',
                 supplier_nama: body.supplier_nama || '',
-                items: body.items || [],
+                items: cleanItems,
                 total_belanja: total,
                 catatan: body.catatan || ''
             };
+            if (row.owner_role === 'admin') {
+                const barangList = getMockStorage('barang', DEFAULT_BARANG);
+                const hargaMaster = getMockStorage('franchise_harga', []);
+                let changed = false;
+                (row.items || []).forEach(it => {
+                    const qty = Math.max(0, Number(it.qty_beli) || 0);
+                    const gram = Math.max(1, Number(it.berat_gram) || 1000);
+                    if (!qty) return;
+                    const ref = hargaMaster.find(h => String(h.id) === String(it.bahan_id) || (h.nama_bahan || '').toLowerCase() === (it.nama_bahan || '').toLowerCase());
+                    const bId = it.barang_id || ref?.barang_id || null;
+                    const nama = (it.nama_bahan || ref?.nama_bahan || '').toLowerCase();
+                    let target = bId ? barangList.find(b => String(b.id) === String(bId)) : null;
+                    if (!target && nama) {
+                        target = barangList.find(b => (b.nama_barang || '').toLowerCase() === nama)
+                            || barangList.find(b => (b.nama_barang || '').toLowerCase().includes(nama) || nama.includes((b.nama_barang || '').toLowerCase()));
+                    }
+                    if (target) {
+                        target.stok_gudang = Math.max(0, (parseFloat(target.stok_gudang) || 0) + (qty * gram));
+                        changed = true;
+                    }
+                });
+                if (changed) setMockStorage('barang', barangList);
+            }
             list.unshift(row);
             setMockStorage('belanja_bahan', list);
             return new Response(JSON.stringify({ success: true, id: row.id }), { status: 201 });

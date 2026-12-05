@@ -63,6 +63,7 @@ router.delete('/franchise/harga/:id', requireAdmin, franchiseController.deleteHa
 // --- Franchise Orders & Nota Mitra ---
 router.get('/franchise/orders', requireAdminOrMitra, franchiseController.listOrders);
 router.post('/franchise/orders', requireAdminOrMitra, franchiseController.createOrder);
+router.put('/franchise/orders/:id', requireAdminOrMitra, franchiseController.updateOrder);
 router.put('/franchise/orders/:id/status', requireAdminOrMitra, franchiseController.updateOrderStatus);
 router.delete('/franchise/orders/:id', requireAdminOrMitra, franchiseController.deleteOrder);
 
