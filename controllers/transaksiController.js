@@ -1,20 +1,28 @@
-import { query, getConnection } from '../config/database.js';
+import { query, isPostgres } from '../config/database.js';
+import { getAuthUser } from '../utils/jwtHelper.js';
+import { resolveEffectiveMitraId, ensureMultiBoothSchema, upsertBoothStockDelta } from '../utils/boothHelper.js';
 import * as xlsx from 'xlsx';
 
 /**
- * Deduct raw material stock based on recipe (takaran)
+ * Deduct raw material stock based on recipe (takaran).
+ * Scoped to Booth (`stok_booth`) when mitraId is present; otherwise Gudang Pusat (`barang.stok_gudang`).
  */
-async function deductStock(id_menu, jumlah) {
+async function deductStock(id_menu, jumlah, mitraId = null) {
     const [takaranItems] = await query('SELECT id_barang, gramasi FROM takaran WHERE id_menu = ?', [id_menu]);
 
     for (const sop of takaranItems) {
         const usage = parseFloat(sop.gramasi || 0) * parseFloat(jumlah || 0);
+        if (usage <= 0) continue;
 
-        const [barangList] = await query('SELECT id, stok_gudang FROM barang WHERE id = ?', [sop.id_barang]);
-        if (barangList[0]) {
-            const b = barangList[0];
-            const stokBaru = Math.max(0.0, parseFloat(b.stok_gudang || 0) - usage);
-            await query('UPDATE barang SET stok_gudang = ? WHERE id = ?', [stokBaru, b.id]);
+        if (mitraId) {
+            await upsertBoothStockDelta(mitraId, sop.id_barang, -usage);
+        } else {
+            const [barangList] = await query('SELECT id, stok_gudang FROM barang WHERE id = ?', [sop.id_barang]);
+            if (barangList[0]) {
+                const b = barangList[0];
+                const stokBaru = Math.max(0.0, parseFloat(b.stok_gudang || 0) - usage);
+                await query('UPDATE barang SET stok_gudang = ? WHERE id = ?', [stokBaru, b.id]);
+            }
         }
     }
 }
@@ -97,18 +105,27 @@ function parseDateValue(rawVal) {
 
 export async function index(req, res) {
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
         const tanggal = req.query.tanggal;
         const limit = parseInt(req.query.limit || '0', 10);
 
         let sql = `
-            SELECT t.*, COALESCE(m.nama_menu, "Menu Varian") as nama_menu, COALESCE(m.harga, 10000) as harga
+            SELECT t.*, COALESCE(m.nama_menu, 'Menu Varian') as nama_menu, COALESCE(m.harga, 10000) as harga
             FROM transaksi t
             LEFT JOIN menu m ON t.id_menu = m.id
+            WHERE 1=1
         `;
         const params = [];
 
+        if (mitraId) {
+            sql += ' AND t.mitra_id = ?';
+            params.push(mitraId);
+        }
+
         if (tanggal) {
-            sql += ' WHERE t.tanggal = ?';
+            sql += ' AND t.tanggal = ?';
             params.push(tanggal);
         }
 
@@ -120,14 +137,21 @@ export async function index(req, res) {
 
         const [rows] = await query(sql, params);
 
-        const formatted = rows.map(r => ({
-            ...r,
-            id: parseInt(r.id, 10),
-            id_menu: parseInt(r.id_menu, 10),
-            jumlah: parseInt(r.jumlah || 0, 10),
-            harga: parseInt(r.harga || 0, 10),
-            total_bayar: parseInt(r.total_bayar || 0, 10)
-        }));
+        const formatted = rows.map(r => {
+            const jml = parseInt(r.jumlah || 0, 10);
+            const harga = parseInt(r.harga || 0, 10);
+            const total = r.total_bayar !== null && r.total_bayar !== undefined ? parseInt(r.total_bayar, 10) : (harga * jml);
+            return {
+                ...r,
+                id: parseInt(r.id, 10),
+                id_menu: parseInt(r.id_menu, 10),
+                jumlah: jml,
+                harga,
+                total_bayar: total,
+                mitra_id: r.mitra_id ? parseInt(r.mitra_id, 10) : null,
+                nama_booth: r.nama_booth || null
+            };
+        });
 
         return res.json(formatted);
     } catch (err) {
@@ -138,8 +162,14 @@ export async function index(req, res) {
 export async function create(req, res) {
     const input = req.body || {};
     const today = new Date().toISOString().split('T')[0];
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user, input.mitra_id);
+    const kasirId = user ? parseInt(user.id, 10) : null;
+    const namaBooth = user?.nama_booth || (user?.role === 'mitra' ? user.nama : null) || input.nama_booth || null;
 
     try {
+        await ensureMultiBoothSchema();
+
         // Multi-order support (Cart checkout)
         if (Array.isArray(input.orders) && input.orders.length > 0) {
             const results = [];
@@ -151,18 +181,18 @@ export async function create(req, res) {
 
                 if (id_menu && jumlah > 0) {
                     const [resInsert] = await query(`
-                        INSERT INTO transaksi (tanggal, id_menu, jumlah, total_bayar) 
-                        VALUES (?, ?, ?, ?)
-                    `, [tanggal, id_menu, jumlah, total_bayar]);
+                        INSERT INTO transaksi (tanggal, id_menu, jumlah, total_bayar, mitra_id, kasir_id, nama_booth) 
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    `, [tanggal, id_menu, jumlah, total_bayar, mitraId, kasirId, namaBooth]);
 
-                    await deductStock(id_menu, jumlah);
+                    await deductStock(id_menu, jumlah, mitraId);
                     results.push(resInsert.insertId);
                 }
             }
 
             return res.json({
                 success: true,
-                message: 'Transaksi berhasil disimpan dan stok gudang telah dikurangi.',
+                message: mitraId ? 'Transaksi berhasil disimpan & stok booth telah dikurangi.' : 'Transaksi berhasil disimpan dan stok gudang telah dikurangi.',
                 ids: results
             });
         }
@@ -178,16 +208,16 @@ export async function create(req, res) {
         }
 
         const [resInsert] = await query(`
-            INSERT INTO transaksi (tanggal, id_menu, jumlah, total_bayar) 
-            VALUES (?, ?, ?, ?)
-        `, [tanggal, id_menu, jumlah, total_bayar]);
+            INSERT INTO transaksi (tanggal, id_menu, jumlah, total_bayar, mitra_id, kasir_id, nama_booth) 
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        `, [tanggal, id_menu, jumlah, total_bayar, mitraId, kasirId, namaBooth]);
 
-        await deductStock(id_menu, jumlah);
+        await deductStock(id_menu, jumlah, mitraId);
 
         return res.json({
             success: true,
             id: resInsert.insertId,
-            message: 'Transaksi berhasil disimpan dan stok gudang telah dikurangi.'
+            message: mitraId ? 'Transaksi berhasil disimpan & stok booth telah dikurangi.' : 'Transaksi berhasil disimpan dan stok gudang telah dikurangi.'
         });
     } catch (err) {
         return res.status(500).json({ error: err.message });
@@ -196,8 +226,15 @@ export async function create(req, res) {
 
 export async function remove(req, res) {
     const id = parseInt(req.params.id, 10);
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user);
     try {
-        await query('DELETE FROM transaksi WHERE id = ?', [id]);
+        await ensureMultiBoothSchema();
+        if (mitraId && user?.role !== 'admin') {
+            await query('DELETE FROM transaksi WHERE id = ? AND mitra_id = ?', [id, mitraId]);
+        } else {
+            await query('DELETE FROM transaksi WHERE id = ?', [id]);
+        }
         return res.json({ success: true, message: 'Transaksi berhasil dihapus.' });
     } catch (err) {
         return res.status(500).json({ error: err.message });
@@ -207,12 +244,18 @@ export async function remove(req, res) {
 export async function update(req, res) {
     const id = parseInt(req.params.id, 10);
     const { tanggal, id_menu, jumlah, total_bayar } = req.body;
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user);
     try {
+        await ensureMultiBoothSchema();
         const [rows] = await query('SELECT * FROM transaksi WHERE id = ?', [id]);
         if (!rows || rows.length === 0) {
             return res.status(404).json({ error: 'Transaksi tidak ditemukan.' });
         }
         const cur = rows[0];
+        if (mitraId && user?.role !== 'admin' && Number(cur.mitra_id) !== Number(mitraId)) {
+            return res.status(403).json({ error: 'Tidak memiliki akses mengubah transaksi booth lain.' });
+        }
         const newTgl = tanggal || cur.tanggal;
         const newIdMenu = id_menu !== undefined ? parseInt(id_menu, 10) : cur.id_menu;
         const newJml = jumlah !== undefined ? parseInt(jumlah, 10) : cur.jumlah;
@@ -257,9 +300,13 @@ export async function importTransactions(req, res) {
             menuMap[m.nama_menu.toLowerCase().trim()] = m.id;
         }
 
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.body?.mitra_id);
+        const namaBooth = user?.nama_booth || null;
         const batchName = `Import ${new Date().toISOString().replace('T', ' ').substring(0, 19)}`;
-        const [batchRes] = await query('INSERT INTO import_batches (batch_name, created_at) VALUES (?, NOW())', [batchName]);
-        const batchId = batchRes.insertId;
+        const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+        const [batchRes] = await query('INSERT INTO import_batches (batch_name, created_at) VALUES (?, ?)', [batchName, nowStr]).catch(() => [{ insertId: null }]);
+        const batchId = batchRes?.insertId || null;
 
         let insertedCount = 0;
         let skippedCount = 0;
@@ -277,9 +324,9 @@ export async function importTransactions(req, res) {
 
             if (parsedDate && menuId && rawQty > 0) {
                 await query(`
-                    INSERT INTO transaksi (tanggal, id_menu, jumlah) 
-                    VALUES (?, ?, ?)
-                `, [parsedDate, menuId, rawQty]);
+                    INSERT INTO transaksi (tanggal, id_menu, jumlah, mitra_id, nama_booth) 
+                    VALUES (?, ?, ?, ?, ?)
+                `, [parsedDate, menuId, rawQty, mitraId, namaBooth]);
                 insertedCount++;
             } else {
                 skippedCount++;
@@ -340,14 +387,15 @@ export async function reset(req, res) {
 
         if (matching.length > 0) {
             const backupJson = JSON.stringify(matching);
+            const nowTs = new Date().toISOString().replace('T', ' ').substring(0, 19);
             await query(`
                 INSERT INTO import_batches (batch_name, backup_data, created_at) 
-                VALUES (?, ?, NOW())
-            `, [`Reset ${scopeLabel} - ${new Date().toISOString().replace('T', ' ').substring(0, 19)}`, backupJson]);
+                VALUES (?, ?, ?)
+            `, [`Reset ${scopeLabel} - ${nowTs}`, backupJson, nowTs]).catch(() => {});
         }
 
         if (scope === 'all') {
-            await query('TRUNCATE TABLE transaksi');
+            await query('DELETE FROM transaksi');
         } else if (matching.length > 0) {
             await query(deleteSql, params);
         }

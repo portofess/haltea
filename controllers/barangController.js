@@ -1,20 +1,37 @@
 import { query } from '../config/database.js';
+import { getAuthUser } from '../utils/jwtHelper.js';
+import { resolveEffectiveMitraId, ensureMultiBoothSchema, upsertBoothStockDelta } from '../utils/boothHelper.js';
 
 export async function index(req, res) {
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+
         const [barangList] = await query('SELECT * FROM barang ORDER BY kode_barang ASC');
 
-        // Calculate 30-day average usage
+        // Calculate 30-day average usage (scoped to booth if mitraId is set)
         const d = new Date();
         d.setDate(d.getDate() - 30);
         const dateStr = d.toISOString().split('T')[0];
 
-        const [menuSales] = await query(`
-            SELECT id_menu, SUM(jumlah) as total_qty 
-            FROM transaksi 
-            WHERE tanggal >= ? 
-            GROUP BY id_menu
-        `, [dateStr]);
+        const [menuSales] = mitraId
+            ? await query(
+                `SELECT id_menu, SUM(jumlah) as total_qty FROM transaksi WHERE tanggal >= ? AND mitra_id = ? GROUP BY id_menu`,
+                [dateStr, mitraId]
+            )
+            : await query(
+                `SELECT id_menu, SUM(jumlah) as total_qty FROM transaksi WHERE tanggal >= ? GROUP BY id_menu`,
+                [dateStr]
+            );
+
+        const boothStockMap = {};
+        if (mitraId) {
+            const [boothRows] = await query('SELECT id_barang, stok_booth FROM stok_booth WHERE mitra_id = ?', [mitraId]).catch(() => [[]]);
+            for (const r of (boothRows || [])) {
+                boothStockMap[r.id_barang] = parseFloat(r.stok_booth || 0);
+            }
+        }
 
         const salesMap = {};
         for (const s of menuSales) {
@@ -39,14 +56,15 @@ export async function index(req, res) {
 
             const L = b.lead_time_hari !== null && b.lead_time_hari !== undefined ? parseInt(b.lead_time_hari, 10) : 2;
             const rop = avgDailyUsage * L;
-            const stokGudang = parseFloat(b.stok_gudang || 0);
-            const butuhRestock = stokGudang <= rop;
+            const stokPusat = parseFloat(b.stok_gudang || 0);
+            const stokAktif = mitraId ? (boothStockMap[b.id] !== undefined ? boothStockMap[b.id] : 0) : stokPusat;
+            const butuhRestock = stokAktif <= rop;
             let estimasiBeli = 0;
             const factor = parseFloat(b.faktor_konversi) || 1.0;
 
             if (butuhRestock && avgDailyUsage > 0) {
                 const targetStok = avgDailyUsage * 7;
-                const kekurangan = Math.max(0.0, targetStok - stokGudang);
+                const kekurangan = Math.max(0.0, targetStok - stokAktif);
                 estimasiBeli = Math.ceil(kekurangan / factor);
             }
 
@@ -54,7 +72,10 @@ export async function index(req, res) {
                 ...b,
                 id: parseInt(b.id, 10),
                 faktor_konversi: factor,
-                stok_gudang: stokGudang,
+                stok_gudang: stokAktif,
+                stok_booth: mitraId ? stokAktif : undefined,
+                stok_pusat: user && user.role === 'admin' ? stokPusat : undefined,
+                mitra_id: mitraId,
                 lead_time_hari: L,
                 avg_daily_usage: Math.round(avgDailyUsage * 1000) / 1000,
                 rop: Math.round(rop * 1000) / 1000,
@@ -96,6 +117,11 @@ export async function create(req, res) {
 
         return res.json({ success: true, id: result.insertId });
     } catch (err) {
+        if (err.code === 'ER_DUP_ENTRY' || err.code === '23505') {
+            return res.status(400).json({
+                error: `Kode Barang '${kode}' sudah digunakan. Silakan gunakan kode lain.`
+            });
+        }
         return res.status(400).json({ error: err.message });
     }
 }
@@ -138,8 +164,16 @@ export async function update(req, res) {
 
         return res.json({ success: true });
     } catch (err) {
-        return res.status(400).json({ error: err.message });
+    if (err.code === 'ER_DUP_ENTRY' || err.code === '23505') {
+        return res.status(400).json({
+            error: `Kode Barang '${kode}' sudah digunakan. Silakan gunakan kode lain.`
+        });
     }
+
+    return res.status(500).json({
+        error: 'Gagal memperbarui barang.'});
+    }
+
 }
 
 export async function remove(req, res) {
@@ -159,8 +193,11 @@ export async function tambahStok(req, res) {
     const id = parseInt(req.params.id, 10);
     const input = req.body || {};
     const tambah = parseFloat(input.tambah || 0);
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user, input.mitra_id);
 
     try {
+        await ensureMultiBoothSchema();
         const [items] = await query('SELECT * FROM barang WHERE id = ?', [id]);
         const b = items[0];
         if (!b) {
@@ -169,13 +206,25 @@ export async function tambahStok(req, res) {
 
         const factor = parseFloat(b.faktor_konversi) || 1.0;
         const qtyResep = tambah * factor;
-        const stokBaru = parseFloat(b.stok_gudang || 0) + qtyResep;
 
+        if (mitraId) {
+            await upsertBoothStockDelta(mitraId, id, qtyResep);
+            const [boothRow] = await query('SELECT stok_booth FROM stok_booth WHERE mitra_id = ? AND id_barang = ?', [mitraId, id]);
+            return res.json({
+                success: true,
+                stok_baru: boothRow?.[0] ? parseFloat(boothRow[0].stok_booth || 0) : qtyResep,
+                scope: 'booth',
+                mitra_id: mitraId
+            });
+        }
+
+        const stokBaru = Math.max(0, parseFloat(b.stok_gudang || 0) + qtyResep);
         await query('UPDATE barang SET stok_gudang = ? WHERE id = ?', [stokBaru, id]);
 
         return res.json({
             success: true,
-            stok_baru: stokBaru
+            stok_baru: stokBaru,
+            scope: 'gudang'
         });
     } catch (err) {
         return res.status(500).json({ error: err.message });

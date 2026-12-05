@@ -1,11 +1,18 @@
 import { query } from '../config/database.js';
 import { getAuthUser } from '../utils/jwtHelper.js';
+import { resolveEffectiveMitraId, ensureMultiBoothSchema } from '../utils/boothHelper.js';
 
 export async function index(req, res) {
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+
         const [barangCount] = await query('SELECT COUNT(*) as count FROM barang');
         const [menuCount] = await query('SELECT COUNT(*) as count FROM menu WHERE aktif = 1');
-        const [trxCount] = await query('SELECT COUNT(*) as count FROM transaksi');
+        const [trxCount] = mitraId
+            ? await query('SELECT COUNT(*) as count FROM transaksi WHERE mitra_id = ?', [mitraId])
+            : await query('SELECT COUNT(*) as count FROM transaksi');
 
         const [lastPredRow] = await query("SELECT value FROM meta WHERE `key` = 'last_prediction'");
         const lastPred = lastPredRow[0] ? lastPredRow[0].value : '-';
@@ -19,7 +26,6 @@ export async function index(req, res) {
         const intervalDays = intervalRow[0] ? parseInt(intervalRow[0].value, 10) : 7;
 
         // Auto trigger calculation
-        const user = getAuthUser(req);
         let autoTrigger = false;
         if (lastPred !== '-' && user && user.role === 'admin') {
             const lastPredTime = new Date(lastPred).getTime();

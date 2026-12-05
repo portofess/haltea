@@ -1,5 +1,6 @@
-import { query } from '../config/database.js';
+import { query, isPostgres } from '../config/database.js';
 import { getAuthUser } from '../utils/jwtHelper.js';
+import { ensureMultiBoothSchema, upsertBoothStockDelta, resolveBarangMatchesForItems } from '../utils/boothHelper.js';
 
 // ============================================================
 // IN-MEMORY FALLBACK STORES (when MySQL is offline)
@@ -52,82 +53,155 @@ async function ensureFranchiseTables() {
     if (schemaInitialized) return;
     schemaInitialized = true;
     try {
-        await query(`
-            CREATE TABLE IF NOT EXISTS franchise_harga_bahan (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                barang_id INT NULL DEFAULT NULL,
-                nama_bahan VARCHAR(150) NOT NULL,
-                berat_paket_gram INT NOT NULL DEFAULT 1000,
-                harga_beli_supplier DECIMAL(12,2) NOT NULL DEFAULT 0,
-                harga_markup DECIMAL(12,2) NOT NULL DEFAULT 0,
-                jumlah_porsi INT NOT NULL DEFAULT 22,
-                harga_mitra_porsi DECIMAL(12,2) NOT NULL DEFAULT 0,
-                harga_half_kg DECIMAL(12,2) NULL DEFAULT NULL,
-                harga_quarter_kg DECIMAL(12,2) NULL DEFAULT NULL,
-                satuan VARCHAR(20) NOT NULL DEFAULT 'gr',
-                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-            )
-        `);
-        await query('ALTER TABLE franchise_harga_bahan ADD COLUMN barang_id INT NULL DEFAULT NULL').catch(() => {});
-        await query(`
-            CREATE TABLE IF NOT EXISTS franchise_orders (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                no_nota VARCHAR(60) NOT NULL,
-                tanggal DATE NOT NULL,
-                mitra_id INT NULL,
-                nama_mitra VARCHAR(150) NOT NULL,
-                items_json LONGTEXT NOT NULL,
-                total_mitra DECIMAL(14,2) NOT NULL DEFAULT 0,
-                total_modal_supplier DECIMAL(14,2) NOT NULL DEFAULT 0,
-                total_profit_stokis DECIMAL(14,2) NOT NULL DEFAULT 0,
-                ongkir DECIMAL(14,2) NOT NULL DEFAULT 0,
-                diskon DECIMAL(14,2) NOT NULL DEFAULT 0,
-                tampil_biaya_tambahan TINYINT(1) NOT NULL DEFAULT 0,
-                metode_bayar VARCHAR(30) NOT NULL DEFAULT 'transfer',
-                status_order VARCHAR(30) NOT NULL DEFAULT 'menunggu',
-                status_bayar VARCHAR(30) NOT NULL DEFAULT 'belum_lunas',
-                stok_deducted TINYINT(1) NOT NULL DEFAULT 0,
-                catatan TEXT NULL,
-                created_by_role VARCHAR(20) DEFAULT 'admin',
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
-        await query('ALTER TABLE franchise_orders ADD COLUMN ongkir DECIMAL(14,2) NOT NULL DEFAULT 0').catch(() => {});
-        await query('ALTER TABLE franchise_orders ADD COLUMN diskon DECIMAL(14,2) NOT NULL DEFAULT 0').catch(() => {});
-        await query('ALTER TABLE franchise_orders ADD COLUMN tampil_biaya_tambahan TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
-        await query("ALTER TABLE franchise_orders ADD COLUMN metode_bayar VARCHAR(30) NOT NULL DEFAULT 'transfer'").catch(() => {});
-        await query('ALTER TABLE franchise_orders ADD COLUMN stok_deducted TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
-        await query(`
-            CREATE TABLE IF NOT EXISTS belanja_bahan (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                tanggal DATE NOT NULL,
-                owner_role VARCHAR(20) NOT NULL DEFAULT 'admin',
-                mitra_id INT NULL,
-                sumber VARCHAR(40) NOT NULL DEFAULT 'manual',
-                supplier_nama VARCHAR(150) NULL,
-                items_json LONGTEXT NOT NULL,
-                total_belanja DECIMAL(14,2) NOT NULL DEFAULT 0,
-                catatan TEXT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
-        await query(`
-            CREATE TABLE IF NOT EXISTS keuangan_manual (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                tanggal DATE NOT NULL,
-                scope VARCHAR(20) NOT NULL DEFAULT 'gudang',
-                mitra_id INT NULL,
-                tipe VARCHAR(20) NOT NULL DEFAULT 'keluar',
-                kategori VARCHAR(100) NOT NULL DEFAULT 'Operasional',
-                keterangan VARCHAR(255) NOT NULL,
-                nominal DECIMAL(14,2) NOT NULL DEFAULT 0,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            )
-        `);
+        await ensureMultiBoothSchema();
+        if (isPostgres) {
+            await query(`
+                CREATE TABLE IF NOT EXISTS franchise_harga_bahan (
+                    id SERIAL PRIMARY KEY,
+                    barang_id INT NULL,
+                    nama_bahan VARCHAR(150) NOT NULL,
+                    berat_paket_gram INT NOT NULL DEFAULT 1000,
+                    harga_beli_supplier NUMERIC(12,2) NOT NULL DEFAULT 0,
+                    harga_markup NUMERIC(12,2) NOT NULL DEFAULT 0,
+                    jumlah_porsi INT NOT NULL DEFAULT 22,
+                    harga_mitra_porsi NUMERIC(12,2) NOT NULL DEFAULT 0,
+                    harga_half_kg NUMERIC(12,2) NULL,
+                    harga_quarter_kg NUMERIC(12,2) NULL,
+                    satuan VARCHAR(20) NOT NULL DEFAULT 'gr',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS franchise_orders (
+                    id SERIAL PRIMARY KEY,
+                    no_nota VARCHAR(60) NOT NULL,
+                    tanggal DATE NOT NULL,
+                    mitra_id INT NULL,
+                    nama_mitra VARCHAR(150) NOT NULL,
+                    items_json TEXT NOT NULL,
+                    total_mitra NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    total_modal_supplier NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    total_profit_stokis NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    ongkir NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    diskon NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    tampil_biaya_tambahan SMALLINT NOT NULL DEFAULT 0,
+                    metode_bayar VARCHAR(30) NOT NULL DEFAULT 'transfer',
+                    status_order VARCHAR(30) NOT NULL DEFAULT 'menunggu',
+                    status_bayar VARCHAR(30) NOT NULL DEFAULT 'belum_lunas',
+                    stok_deducted SMALLINT NOT NULL DEFAULT 0,
+                    booth_stok_added SMALLINT NOT NULL DEFAULT 0,
+                    catatan TEXT NULL,
+                    created_by_role VARCHAR(20) DEFAULT 'admin',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS belanja_bahan (
+                    id SERIAL PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    owner_role VARCHAR(20) NOT NULL DEFAULT 'admin',
+                    mitra_id INT NULL,
+                    sumber VARCHAR(40) NOT NULL DEFAULT 'manual',
+                    supplier_nama VARCHAR(150) NULL,
+                    items_json TEXT NOT NULL,
+                    total_belanja NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    catatan TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS keuangan_manual (
+                    id SERIAL PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    scope VARCHAR(20) NOT NULL DEFAULT 'gudang',
+                    mitra_id INT NULL,
+                    tipe VARCHAR(20) NOT NULL DEFAULT 'keluar',
+                    kategori VARCHAR(100) NOT NULL DEFAULT 'Operasional',
+                    keterangan VARCHAR(255) NOT NULL,
+                    nominal NUMERIC(14,2) NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+        } else {
+            await query(`
+                CREATE TABLE IF NOT EXISTS franchise_harga_bahan (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    barang_id INT NULL DEFAULT NULL,
+                    nama_bahan VARCHAR(150) NOT NULL,
+                    berat_paket_gram INT NOT NULL DEFAULT 1000,
+                    harga_beli_supplier DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    harga_markup DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    jumlah_porsi INT NOT NULL DEFAULT 22,
+                    harga_mitra_porsi DECIMAL(12,2) NOT NULL DEFAULT 0,
+                    harga_half_kg DECIMAL(12,2) NULL DEFAULT NULL,
+                    harga_quarter_kg DECIMAL(12,2) NULL DEFAULT NULL,
+                    satuan VARCHAR(20) NOT NULL DEFAULT 'gr',
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                )
+            `);
+            await query('ALTER TABLE franchise_harga_bahan ADD COLUMN barang_id INT NULL DEFAULT NULL').catch(() => {});
+            await query(`
+                CREATE TABLE IF NOT EXISTS franchise_orders (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    no_nota VARCHAR(60) NOT NULL,
+                    tanggal DATE NOT NULL,
+                    mitra_id INT NULL,
+                    nama_mitra VARCHAR(150) NOT NULL,
+                    items_json LONGTEXT NOT NULL,
+                    total_mitra DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    total_modal_supplier DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    total_profit_stokis DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    ongkir DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    diskon DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    tampil_biaya_tambahan TINYINT(1) NOT NULL DEFAULT 0,
+                    metode_bayar VARCHAR(30) NOT NULL DEFAULT 'transfer',
+                    status_order VARCHAR(30) NOT NULL DEFAULT 'menunggu',
+                    status_bayar VARCHAR(30) NOT NULL DEFAULT 'belum_lunas',
+                    stok_deducted TINYINT(1) NOT NULL DEFAULT 0,
+                    booth_stok_added TINYINT(1) NOT NULL DEFAULT 0,
+                    catatan TEXT NULL,
+                    created_by_role VARCHAR(20) DEFAULT 'admin',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query('ALTER TABLE franchise_orders ADD COLUMN ongkir DECIMAL(14,2) NOT NULL DEFAULT 0').catch(() => {});
+            await query('ALTER TABLE franchise_orders ADD COLUMN diskon DECIMAL(14,2) NOT NULL DEFAULT 0').catch(() => {});
+            await query('ALTER TABLE franchise_orders ADD COLUMN tampil_biaya_tambahan TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
+            await query("ALTER TABLE franchise_orders ADD COLUMN metode_bayar VARCHAR(30) NOT NULL DEFAULT 'transfer'").catch(() => {});
+            await query('ALTER TABLE franchise_orders ADD COLUMN stok_deducted TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
+            await query('ALTER TABLE franchise_orders ADD COLUMN booth_stok_added TINYINT(1) NOT NULL DEFAULT 0').catch(() => {});
+            await query(`
+                CREATE TABLE IF NOT EXISTS belanja_bahan (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    owner_role VARCHAR(20) NOT NULL DEFAULT 'admin',
+                    mitra_id INT NULL,
+                    sumber VARCHAR(40) NOT NULL DEFAULT 'manual',
+                    supplier_nama VARCHAR(150) NULL,
+                    items_json LONGTEXT NOT NULL,
+                    total_belanja DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    catatan TEXT NULL,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS keuangan_manual (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    scope VARCHAR(20) NOT NULL DEFAULT 'gudang',
+                    mitra_id INT NULL,
+                    tipe VARCHAR(20) NOT NULL DEFAULT 'keluar',
+                    kategori VARCHAR(100) NOT NULL DEFAULT 'Operasional',
+                    keterangan VARCHAR(255) NOT NULL,
+                    nominal DECIMAL(14,2) NOT NULL DEFAULT 0,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+        }
 
         // Seed 3 initial rows if empty
         const [cnt] = await query('SELECT COUNT(*) as c FROM franchise_harga_bahan');
-        if (cnt[0] && cnt[0].c === 0) {
+        if (cnt[0] && Number(cnt[0].c) === 0) {
             for (const row of memHargaFranchise) {
                 await query(
                     `INSERT INTO franchise_harga_bahan (nama_bahan, berat_paket_gram, harga_beli_supplier, harga_markup, jumlah_porsi, harga_mitra_porsi, satuan)
@@ -369,47 +443,37 @@ function enrichOrderItems(items, masterHarga) {
     return { enrichedItems, subtotalItems, totalModalSupplier };
 }
 
+function isBoothCompletedOrder(statusOrder) {
+    return statusOrder === 'selesai';
+}
+
 async function adjustWarehouseStock(items, masterHarga, direction) {
     // direction: -1 to deduct stock (order processed/completed), +1 to restore/add stock
-    if (!Array.isArray(items) || items.length === 0) return;
-    for (const it of items) {
+    const matches = await resolveBarangMatchesForItems(items, masterHarga);
+    for (const { item: it, barangId } of matches) {
+        if (!barangId) continue;
         const qty = Math.max(0, Number(it.qty ?? it.qty_beli) || 0);
         const beratGram = Math.max(1, Number(it.berat_gram) || 1000);
         const deltaGram = qty * beratGram * direction;
         if (deltaGram === 0) continue;
 
-        const ref = masterHarga.find(
-            m => String(m.id) === String(it.bahan_id) ||
-                m.nama_bahan.toLowerCase() === String(it.nama_bahan || '').toLowerCase()
-        );
-        const barangId = it.barang_id || ref?.barang_id || null;
-        const nama = (it.nama_bahan || ref?.nama_bahan || '').trim();
+        await query(
+            'UPDATE barang SET stok_gudang = GREATEST(0, COALESCE(stok_gudang, 0) + ?) WHERE id = ?',
+            [deltaGram, barangId]
+        ).catch(() => {});
+    }
+}
 
-        if (barangId) {
-            await query(
-                'UPDATE barang SET stok_gudang = GREATEST(0, COALESCE(stok_gudang, 0) + ?) WHERE id = ?',
-                [deltaGram, barangId]
-            ).catch(() => {});
-        } else if (nama) {
-            const [exact] = await query(
-                'SELECT id FROM barang WHERE LOWER(nama_barang) = LOWER(?) LIMIT 1',
-                [nama]
-            ).catch(() => [[]]);
-            let targetId = exact?.[0]?.id || null;
-            if (!targetId) {
-                const [fuzzy] = await query(
-                    'SELECT id FROM barang WHERE LOWER(nama_barang) LIKE CONCAT("%", LOWER(?), "%") LIMIT 1',
-                    [nama]
-                ).catch(() => [[]]);
-                targetId = fuzzy?.[0]?.id || null;
-            }
-            if (targetId) {
-                await query(
-                    'UPDATE barang SET stok_gudang = GREATEST(0, COALESCE(stok_gudang, 0) + ?) WHERE id = ?',
-                    [deltaGram, targetId]
-                ).catch(() => {});
-            }
-        }
+async function adjustBoothStock(mitraId, items, masterHarga, direction) {
+    if (!mitraId) return;
+    const matches = await resolveBarangMatchesForItems(items, masterHarga);
+    for (const { item: it, barangId } of matches) {
+        if (!barangId) continue;
+        const qty = Math.max(0, Number(it.qty ?? it.qty_beli) || 0);
+        const beratGram = Math.max(1, Number(it.berat_gram) || 1000);
+        const deltaGram = qty * beratGram * direction;
+        if (deltaGram === 0) continue;
+        await upsertBoothStockDelta(mitraId, barangId, deltaGram).catch(() => {});
     }
 }
 
@@ -500,16 +564,20 @@ export async function createOrder(req, res) {
     const resolvedStatusBayar = isMitra ? 'belum_lunas' : status_bayar;
     const resolvedMetode = showExtra ? (metode_bayar || 'transfer') : 'transfer';
     const shouldDeduct = isActiveStockOrder(resolvedStatusOrder) ? 1 : 0;
+    const shouldAddBooth = (resolvedMitraId && isBoothCompletedOrder(resolvedStatusOrder)) ? 1 : 0;
 
     try {
         const [result] = await query(
             `INSERT INTO franchise_orders
-             (no_nota, tanggal, mitra_id, nama_mitra, items_json, total_mitra, total_modal_supplier, total_profit_stokis, ongkir, diskon, tampil_biaya_tambahan, metode_bayar, status_order, status_bayar, stok_deducted, catatan, created_by_role)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [noNota, tanggal, resolvedMitraId, resolvedMitraName, JSON.stringify(enrichedItems), totalMitra, totalModalSupplier, totalProfit, resolvedOngkir, resolvedDiskon, showExtra ? 1 : 0, resolvedMetode, resolvedStatusOrder, resolvedStatusBayar, shouldDeduct, catatan, auth?.role || 'admin']
+             (no_nota, tanggal, mitra_id, nama_mitra, items_json, total_mitra, total_modal_supplier, total_profit_stokis, ongkir, diskon, tampil_biaya_tambahan, metode_bayar, status_order, status_bayar, stok_deducted, booth_stok_added, catatan, created_by_role)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [noNota, tanggal, resolvedMitraId, resolvedMitraName, JSON.stringify(enrichedItems), totalMitra, totalModalSupplier, totalProfit, resolvedOngkir, resolvedDiskon, showExtra ? 1 : 0, resolvedMetode, resolvedStatusOrder, resolvedStatusBayar, shouldDeduct, shouldAddBooth, catatan, auth?.role || 'admin']
         );
         if (shouldDeduct) {
             await adjustWarehouseStock(enrichedItems, masterHarga, -1);
+        }
+        if (shouldAddBooth) {
+            await adjustBoothStock(resolvedMitraId, enrichedItems, masterHarga, +1);
         }
         return res.status(201).json({
             success: true,
@@ -517,6 +585,7 @@ export async function createOrder(req, res) {
             no_nota: noNota,
             total_mitra: totalMitra,
             stok_deducted: Boolean(shouldDeduct),
+            booth_stok_added: Boolean(shouldAddBooth),
             total_profit_stokis: isMitra ? undefined : totalProfit
         });
     } catch (e) {
@@ -583,22 +652,30 @@ export async function updateOrder(req, res) {
 
         const wasDeducted = Boolean(existing.stok_deducted);
         const shouldDeduct = isActiveStockOrder(nextOrder);
+        const wasBoothAdded = Boolean(existing.booth_stok_added);
+        const shouldAddBooth = Boolean(nextMitraId && isBoothCompletedOrder(nextOrder));
 
-        // Reconcile warehouse stock cleanly without double-deduction
+        // Reconcile warehouse & booth stock cleanly without double-deduction
         if (wasDeducted) {
             await adjustWarehouseStock(oldItems, masterHarga, +1);
         }
         if (shouldDeduct) {
             await adjustWarehouseStock(enrichedItems, masterHarga, -1);
         }
+        if (wasBoothAdded && existing.mitra_id) {
+            await adjustBoothStock(existing.mitra_id, oldItems, masterHarga, -1);
+        }
+        if (shouldAddBooth) {
+            await adjustBoothStock(nextMitraId, enrichedItems, masterHarga, +1);
+        }
 
         await query(
             `UPDATE franchise_orders
-             SET tanggal = ?, mitra_id = ?, nama_mitra = ?, items_json = ?, total_mitra = ?, total_modal_supplier = ?, total_profit_stokis = ?, ongkir = ?, diskon = ?, tampil_biaya_tambahan = ?, metode_bayar = ?, status_order = ?, status_bayar = ?, stok_deducted = ?, catatan = ?
+             SET tanggal = ?, mitra_id = ?, nama_mitra = ?, items_json = ?, total_mitra = ?, total_modal_supplier = ?, total_profit_stokis = ?, ongkir = ?, diskon = ?, tampil_biaya_tambahan = ?, metode_bayar = ?, status_order = ?, status_bayar = ?, stok_deducted = ?, booth_stok_added = ?, catatan = ?
              WHERE id = ?`,
-            [nextTanggal, nextMitraId, nextMitraName, JSON.stringify(enrichedItems), totalMitra, totalModalSupplier, totalProfit, resolvedOngkir, resolvedDiskon, showExtra ? 1 : 0, nextMetode, nextOrder, nextBayar, shouldDeduct ? 1 : 0, nextCatatan, id]
+            [nextTanggal, nextMitraId, nextMitraName, JSON.stringify(enrichedItems), totalMitra, totalModalSupplier, totalProfit, resolvedOngkir, resolvedDiskon, showExtra ? 1 : 0, nextMetode, nextOrder, nextBayar, shouldDeduct ? 1 : 0, shouldAddBooth ? 1 : 0, nextCatatan, id]
         );
-        return res.json({ success: true, total_mitra: totalMitra, stok_deducted: shouldDeduct });
+        return res.json({ success: true, total_mitra: totalMitra, stok_deducted: shouldDeduct, booth_stok_added: shouldAddBooth });
     } catch (e) {
         const ord = memOrders.find(x => String(x.id) === String(id));
         if (ord) {
@@ -623,19 +700,26 @@ export async function updateOrderStatus(req, res) {
 
         const wasDeducted = Boolean(existing.stok_deducted);
         const shouldDeduct = isActiveStockOrder(nextOrder);
+        const wasBoothAdded = Boolean(existing.booth_stok_added);
+        const shouldAddBooth = Boolean(existing.mitra_id && isBoothCompletedOrder(nextOrder));
         let items = [];
         try { items = typeof existing.items_json === 'string' ? JSON.parse(existing.items_json) : (existing.items_json || []); } catch {}
 
-        if (wasDeducted !== shouldDeduct) {
+        if (wasDeducted !== shouldDeduct || wasBoothAdded !== shouldAddBooth) {
             const masterHarga = await getMasterHargaList();
-            await adjustWarehouseStock(items, masterHarga, shouldDeduct ? -1 : +1);
+            if (wasDeducted !== shouldDeduct) {
+                await adjustWarehouseStock(items, masterHarga, shouldDeduct ? -1 : +1);
+            }
+            if (wasBoothAdded !== shouldAddBooth && existing.mitra_id) {
+                await adjustBoothStock(existing.mitra_id, items, masterHarga, shouldAddBooth ? +1 : -1);
+            }
         }
 
         await query(
-            'UPDATE franchise_orders SET status_order = ?, status_bayar = ?, metode_bayar = ?, stok_deducted = ? WHERE id = ?',
-            [nextOrder, nextBayar, nextMetode, shouldDeduct ? 1 : 0, id]
+            'UPDATE franchise_orders SET status_order = ?, status_bayar = ?, metode_bayar = ?, stok_deducted = ?, booth_stok_added = ? WHERE id = ?',
+            [nextOrder, nextBayar, nextMetode, shouldDeduct ? 1 : 0, shouldAddBooth ? 1 : 0, id]
         );
-        return res.json({ success: true, status_order: nextOrder, status_bayar: nextBayar, stok_deducted: shouldDeduct });
+        return res.json({ success: true, status_order: nextOrder, status_bayar: nextBayar, stok_deducted: shouldDeduct, booth_stok_added: shouldAddBooth });
     } catch (e) {
         const ord = memOrders.find(x => String(x.id) === String(id));
         if (ord) {
@@ -653,11 +737,16 @@ export async function deleteOrder(req, res) {
     const { id } = req.params;
     try {
         const [rows] = await query('SELECT * FROM franchise_orders WHERE id = ?', [id]);
-        if (rows[0] && Boolean(rows[0].stok_deducted)) {
+        if (rows[0]) {
             let items = [];
             try { items = typeof rows[0].items_json === 'string' ? JSON.parse(rows[0].items_json) : (rows[0].items_json || []); } catch {}
             const masterHarga = await getMasterHargaList();
-            await adjustWarehouseStock(items, masterHarga, +1);
+            if (Boolean(rows[0].stok_deducted)) {
+                await adjustWarehouseStock(items, masterHarga, +1);
+            }
+            if (Boolean(rows[0].booth_stok_added) && rows[0].mitra_id) {
+                await adjustBoothStock(rows[0].mitra_id, items, masterHarga, -1);
+            }
         }
         await query('DELETE FROM franchise_orders WHERE id = ?', [id]);
     } catch (e) {
@@ -754,10 +843,12 @@ export async function createBelanja(req, res) {
             [tanggal, ownerRole, mitraId, sumber, supplier_nama, JSON.stringify(cleanItems), totalBelanja, catatan]
         );
 
-        // Automatically increase stock in `barang.stok_gudang` if matching name or barang_id exists
+        // Automatically increase Gudang stock (admin) or Booth stock (mitra)
+        const masterHarga = await getMasterHargaList();
         if (ownerRole === 'admin') {
-            const masterHarga = await getMasterHargaList();
             await adjustWarehouseStock(cleanItems, masterHarga, +1);
+        } else if (ownerRole === 'mitra' && mitraId) {
+            await adjustBoothStock(mitraId, cleanItems, masterHarga, +1);
         }
 
         return res.status(201).json({ success: true, id: result.insertId, total_belanja: totalBelanja });

@@ -539,7 +539,9 @@ async function handleClientSideMock(url, config = {}) {
     }
 
     if (path === '/transaksi' && method === 'GET') {
-        const trx = getMockStorage('transaksi', DEFAULT_TRANSAKSI);
+        const trxAll = getMockStorage('transaksi', DEFAULT_TRANSAKSI);
+        const curMitraId = currentUser?.role === 'mitra' ? currentUser.id : (currentUser?.role === 'kasir' ? (currentUser.mitra_id || null) : null);
+        const trx = curMitraId ? trxAll.filter(t => String(t.mitra_id || '') === String(curMitraId) || (!t.mitra_id && currentUser?.role !== 'admin')) : trxAll;
         const menu = getMockStorage('menu', DEFAULT_MENU);
         const enriched = trx.map((t, idx) => {
             let m = menu.find(x => x.id === t.id_menu || parseInt(x.id, 10) === parseInt(t.id_menu, 10));
@@ -594,6 +596,9 @@ async function handleClientSideMock(url, config = {}) {
                     harga: harga,
                     total_harga: ord.total_harga || (harga * jumlah),
                     total_bayar: ord.total_bayar || (harga * jumlah),
+                    mitra_id: currentUser?.role === 'mitra' ? currentUser.id : (currentUser?.mitra_id || null),
+                    kasir_id: currentUser?.id || null,
+                    nama_booth: currentUser?.nama_booth || currentUser?.nama || null,
                     sumber: 'pos'
                 });
 
@@ -5371,6 +5376,11 @@ function handleAlphaInputChange(val) {
     }
 }
 
+function getPrediksiMitraParam(prefix = '?') {
+    const mid = currentUser?.role === 'admin' && window.selectedPrediksiMitraId ? window.selectedPrediksiMitraId : '';
+    return mid ? `${prefix}mitra_id=${encodeURIComponent(mid)}` : '';
+}
+
 async function loadPrediksi() {
     try {
         isPredictionCalculated = false;
@@ -5381,7 +5391,7 @@ async function loadPrediksi() {
         await loadRekapPerPekan();
         let barangList = [];
         try {
-            const res = await apiFetch('/api/barang');
+            const res = await apiFetch(`/api/barang${getPrediksiMitraParam('?')}`);
             if (res && res.ok) barangList = await res.json();
         } catch (e) {}
 
@@ -5405,12 +5415,13 @@ async function loadPrediksi() {
         showToast('Gagal memuat data prediksi: ' + e.message, 'error');
     }
 }
+window.loadPrediksi = loadPrediksi;
 
 let currentPredBahanData = [];
 
 async function loadHasilPrediksiBahan() {
     try {
-        const belRes = await apiFetch(`/api/prediksi/rekomendasi?alpha=${currentAlphaSetting}`);
+        const belRes = await apiFetch(`/api/prediksi/rekomendasi?alpha=${currentAlphaSetting}${getPrediksiMitraParam('&')}`);
         const belData = await belRes.json();
         currentPredBahanData = (belData || []).map(d => ({
             ...d,
@@ -5461,7 +5472,7 @@ async function loadRekapPerPekan() {
     if (!tbody) return;
 
     try {
-        const res = await apiFetch('/api/prediksi/rekap-pekan');
+        const res = await apiFetch(`/api/prediksi/rekap-pekan${getPrediksiMitraParam('?')}`);
         const resData = await res.json();
         const data = resData.data || [];
 
@@ -5605,10 +5616,14 @@ async function triggerManualPrediction() {
     }
 
     try {
+        const payload = { alpha: currentAlphaSetting };
+        if (currentUser?.role === 'admin' && window.selectedPrediksiMitraId) {
+            payload.mitra_id = window.selectedPrediksiMitraId;
+        }
         const res = await apiFetch('/api/predict', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ alpha: currentAlphaSetting })
+            body: JSON.stringify(payload)
         });
         const data = await res.json();
 
@@ -6159,7 +6174,7 @@ async function runSpecificPrediction() {
 
     try {
         const alpha = currentAlphaSetting || 0.50;
-        const res = await apiFetch(`/api/predict/specific?id_barang=${barangId}&id_menu=${menuId}&alpha=${alpha}`);
+        const res = await apiFetch(`/api/predict/specific?id_barang=${barangId}&id_menu=${menuId}&alpha=${alpha}${getPrediksiMitraParam('&')}`);
         if (!res.ok) {
             const data = await res.json().catch(() => ({}));
             throw new Error(data.error || 'Gagal menghitung prediksi.');

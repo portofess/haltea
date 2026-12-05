@@ -1,4 +1,6 @@
-import { query, getConnection } from '../config/database.js';
+import { query, getConnection, upsertMeta } from '../config/database.js';
+import { getAuthUser } from '../utils/jwtHelper.js';
+import { resolveEffectiveMitraId, ensureMultiBoothSchema } from '../utils/boothHelper.js';
 import {
     getWeeklyAggregation,
     getBarangWeeklyAggregation,
@@ -7,7 +9,8 @@ import {
     runSES
 } from '../utils/sesAlgorithm.js';
 
-export async function runPredictionProcess(alpha = 0.50) {
+export async function runPredictionProcess(alpha = 0.50, mitraId = null) {
+    await ensureMultiBoothSchema();
     let cleanAlpha = parseFloat(alpha);
     if (isNaN(cleanAlpha) || cleanAlpha <= 0.0 || cleanAlpha > 1.0) {
         cleanAlpha = 0.50;
@@ -15,33 +18,36 @@ export async function runPredictionProcess(alpha = 0.50) {
 
     const conn = await getConnection();
     try {
-        await conn.query('SET FOREIGN_KEY_CHECKS = 0');
-        await conn.query('TRUNCATE TABLE rekomendasi_belanja');
-        await conn.query('TRUNCATE TABLE hasil_prediksi');
-        await conn.query('SET FOREIGN_KEY_CHECKS = 1');
-
-        // Save alpha setting to meta
-        await conn.query(`
-            INSERT INTO meta (\`key\`, \`value\`) 
-            VALUES ('alpha_setting', ?) 
-            ON DUPLICATE KEY UPDATE \`value\` = ?
-        `, [String(cleanAlpha), String(cleanAlpha)]);
+        if (!mitraId) {
+            await conn.query('DELETE FROM rekomendasi_belanja');
+            await conn.query('DELETE FROM hasil_prediksi');
+            await upsertMeta('alpha_setting', cleanAlpha);
+        }
 
         const [barangList] = await conn.query('SELECT * FROM barang ORDER BY kode_barang ASC');
         const [menuList] = await conn.query('SELECT * FROM menu WHERE aktif = 1 ORDER BY nama_menu ASC');
 
+        const boothStockMap = {};
+        if (mitraId) {
+            const [boothRows] = await conn.query('SELECT id_barang, stok_booth FROM stok_booth WHERE mitra_id = ?', [mitraId]);
+            for (const r of (boothRows || [])) boothStockMap[r.id_barang] = parseFloat(r.stok_booth || 0);
+        }
+
         // 1. Menu Level SES predictions
         const predResults = [];
         for (const menu of menuList) {
-            const rawSeries = await getWeeklyAggregation(menu.id);
+            const rawSeries = await getWeeklyAggregation(menu.id, mitraId);
             if (rawSeries.length < 2) {
-                const [res] = await conn.query(`
-                    INSERT INTO hasil_prediksi (id_menu, nama_menu, prediksi_cup, alpha_terpilih, wmape, is_valid)
-                    VALUES (?, ?, ?, ?, ?, ?)
-                `, [menu.id, menu.nama_menu, 0, cleanAlpha, 100.0, 0]);
-
+                let insertId = null;
+                if (!mitraId) {
+                    const [res] = await conn.query(`
+                        INSERT INTO hasil_prediksi (id_menu, nama_menu, prediksi_cup, alpha_terpilih, wmape, is_valid)
+                        VALUES (?, ?, ?, ?, ?, ?)
+                    `, [menu.id, menu.nama_menu, 0, cleanAlpha, 100.0, 0]);
+                    insertId = res.insertId;
+                }
                 predResults.push({
-                    id: res.insertId,
+                    id: insertId || menu.id,
                     id_menu: menu.id,
                     nama_menu: menu.nama_menu,
                     prediksi_cup: 0,
@@ -56,13 +62,17 @@ export async function runPredictionProcess(alpha = 0.50) {
             const smoothed = movingAvgSmooth(rawSeries);
             const ses = runSES(rawSeries, smoothed, cleanAlpha);
 
-            const [res] = await conn.query(`
-                INSERT INTO hasil_prediksi (id_menu, nama_menu, prediksi_cup, alpha_terpilih, wmape, is_valid)
-                VALUES (?, ?, ?, ?, ?, ?)
-            `, [menu.id, menu.nama_menu, ses.prediction, ses.alpha, ses.wmape, ses.valid ? 1 : 0]);
+            let insertId = null;
+            if (!mitraId) {
+                const [res] = await conn.query(`
+                    INSERT INTO hasil_prediksi (id_menu, nama_menu, prediksi_cup, alpha_terpilih, wmape, is_valid)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                `, [menu.id, menu.nama_menu, ses.prediction, ses.alpha, ses.wmape, ses.valid ? 1 : 0]);
+                insertId = res.insertId;
+            }
 
             predResults.push({
-                id: res.insertId,
+                id: insertId || menu.id,
                 id_menu: menu.id,
                 nama_menu: menu.nama_menu,
                 prediksi_cup: ses.prediction,
@@ -75,51 +85,44 @@ export async function runPredictionProcess(alpha = 0.50) {
         }
 
         // 2. Direct Raw Material Centered Prediction
-        for (const b of barangList) {
-            const bId = parseInt(b.id, 10);
-            const factor = parseFloat(b.faktor_konversi) || 1.0;
-            const stokGudang = parseFloat(b.stok_gudang || 0);
+        if (!mitraId) {
+            for (const b of barangList) {
+                const bId = parseInt(b.id, 10);
+                const factor = parseFloat(b.faktor_konversi) || 1.0;
+                const stokGudang = parseFloat(b.stok_gudang || 0);
 
-            const rawSeries = await getBarangWeeklyAggregation(bId);
-            const len = rawSeries.length;
+                const rawSeries = await getBarangWeeklyAggregation(bId, null);
+                const len = rawSeries.length;
 
-            if (len < 2) {
+                if (len < 2) {
+                    await conn.query(`
+                        INSERT INTO rekomendasi_belanja (id_prediksi, id_barang, prediksi_kebutuhan, stok_gudang, kebutuhan_belanja, tgl_prediksi)
+                        VALUES (NULL, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                    `, [bId, 0.0, stokGudang, 0.0]);
+                    continue;
+                }
+
+                const smoothed = movingAvgSmooth(rawSeries);
+                const S = [parseFloat(smoothed[0] || 0)];
+                for (let k = 1; k < len; k++) {
+                    const prevX = parseFloat(smoothed[k - 1] || 0);
+                    const prevS = S[k - 1];
+                    S.push(cleanAlpha * prevX + (1.0 - cleanAlpha) * prevS);
+                }
+                const lastX = parseFloat(smoothed[len - 1] || 0);
+                const lastS = S[len - 1];
+                const nextPred = cleanAlpha * lastX + (1.0 - cleanAlpha) * lastS;
+                const belanja = nextPred > 0 ? Math.ceil(nextPred / factor) : 0;
+
                 await conn.query(`
                     INSERT INTO rekomendasi_belanja (id_prediksi, id_barang, prediksi_kebutuhan, stok_gudang, kebutuhan_belanja, tgl_prediksi)
-                    VALUES (NULL, ?, ?, ?, ?, NOW())
-                `, [bId, 0.0, stokGudang, 0.0]);
-                continue;
+                    VALUES (NULL, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                `, [bId, nextPred, stokGudang, belanja * factor]);
             }
 
-            const smoothed = movingAvgSmooth(rawSeries);
-
-            // SES calculation on raw material smoothed series using cleanAlpha
-            const S = [parseFloat(smoothed[0] || 0)];
-            for (let k = 1; k < len; k++) {
-                const prevX = parseFloat(smoothed[k - 1] || 0);
-                const prevS = S[k - 1];
-                S.push(cleanAlpha * prevX + (1.0 - cleanAlpha) * prevS);
-            }
-
-            const lastX = parseFloat(smoothed[len - 1] || 0);
-            const lastS = S[len - 1];
-            const nextPred = cleanAlpha * lastX + (1.0 - cleanAlpha) * lastS;
-
-            const belanja = nextPred > 0 ? Math.ceil(nextPred / factor) : 0;
-
-            await conn.query(`
-                INSERT INTO rekomendasi_belanja (id_prediksi, id_barang, prediksi_kebutuhan, stok_gudang, kebutuhan_belanja, tgl_prediksi)
-                VALUES (NULL, ?, ?, ?, ?, NOW())
-            `, [bId, nextPred, stokGudang, belanja * factor]);
+            const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
+            await upsertMeta('last_prediction', nowStr);
         }
-
-        // Update meta 'last_prediction'
-        const nowStr = new Date().toISOString().replace('T', ' ').substring(0, 19);
-        await conn.query(`
-            INSERT INTO meta (\`key\`, \`value\`) 
-            VALUES ('last_prediction', ?) 
-            ON DUPLICATE KEY UPDATE \`value\` = ?
-        `, [nowStr, nowStr]);
 
         conn.release();
         return predResults;
@@ -154,7 +157,9 @@ export async function index(req, res) {
             alpha = 0.50;
         }
 
-        const results = await runPredictionProcess(alpha);
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id || req.body?.mitra_id);
+        const results = await runPredictionProcess(alpha, mitraId);
         return res.json({
             success: true,
             alpha,
@@ -182,11 +187,7 @@ export async function auto(req, res) {
 
         if (isSunday && lastSundayRun !== currentWeekKey) {
             await runPredictionProcess();
-            await query(`
-                INSERT INTO meta (\`key\`, \`value\`) 
-                VALUES ('last_sunday_prediction', ?) 
-                ON DUPLICATE KEY UPDATE \`value\` = ?
-            `, [currentWeekKey, currentWeekKey]);
+            await upsertMeta('last_sunday_prediction', currentWeekKey);
 
             return res.json({
                 triggered: true,
@@ -207,6 +208,26 @@ export async function auto(req, res) {
 
 export async function hasil(req, res) {
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+
+        if (mitraId) {
+            const [rows] = await query("SELECT value FROM meta WHERE `key` = 'alpha_setting'");
+            const alpha = rows[0] ? parseFloat(rows[0].value) : 0.50;
+            const live = await runPredictionProcess(alpha, mitraId);
+            return res.json(live.map(p => ({
+                id: p.id,
+                id_menu: p.id_menu,
+                nama_menu: p.nama_menu,
+                prediksi_cup: p.prediksi_cup,
+                alpha_terpilih: p.alpha,
+                wmape: p.wmape,
+                akurasi: p.akurasi,
+                is_valid: p.valid ? 1 : 0
+            })));
+        }
+
         const [prediksi] = await query('SELECT * FROM hasil_prediksi ORDER BY nama_menu ASC');
         const formatted = prediksi.map(p => ({
             ...p,
@@ -226,6 +247,10 @@ export async function hasil(req, res) {
 
 export async function rekomendasi(req, res) {
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+
         let alphaRaw = req.query.alpha;
         if (alphaRaw === undefined || alphaRaw === null) {
             const [rows] = await query("SELECT value FROM meta WHERE `key` = 'alpha_setting'");
@@ -236,27 +261,30 @@ export async function rekomendasi(req, res) {
             alpha = 0.50;
         }
 
-        let [rows] = await query(`
-            SELECT 
-                b.id as id_barang,
-                b.kode_barang,
-                b.nama_barang,
-                b.satuan,
-                b.satuan_beli,
-                b.satuan_resep,
-                b.faktor_konversi,
-                b.stok_gudang,
-                rb.prediksi_kebutuhan as total_prediksi_kebutuhan,
-                rb.kebutuhan_belanja as unit_beli,
-                rb.tgl_prediksi
-            FROM rekomendasi_belanja rb
-            INNER JOIN barang b ON rb.id_barang = b.id
-            ORDER BY b.nama_barang ASC
-        `);
+        const boothStockMap = {};
+        if (mitraId) {
+            const [boothRows] = await query('SELECT id_barang, stok_booth FROM stok_booth WHERE mitra_id = ?', [mitraId]).catch(() => [[]]);
+            for (const br of (boothRows || [])) boothStockMap[br.id_barang] = parseFloat(br.stok_booth || 0);
+        }
 
-        if (rows.length === 0) {
-            await runPredictionProcess(alpha);
-            const [newRows] = await query(`
+        let rows = [];
+        if (mitraId) {
+            const [barangRows] = await query('SELECT * FROM barang ORDER BY nama_barang ASC');
+            rows = (barangRows || []).map(b => ({
+                id_barang: b.id,
+                kode_barang: b.kode_barang,
+                nama_barang: b.nama_barang,
+                satuan: b.satuan,
+                satuan_beli: b.satuan_beli,
+                satuan_resep: b.satuan_resep,
+                faktor_konversi: b.faktor_konversi,
+                stok_gudang: boothStockMap[b.id] !== undefined ? boothStockMap[b.id] : 0,
+                total_prediksi_kebutuhan: 0,
+                unit_beli: 0,
+                tgl_prediksi: new Date()
+            }));
+        } else {
+            const [dbRows] = await query(`
                 SELECT 
                     b.id as id_barang,
                     b.kode_barang,
@@ -273,7 +301,29 @@ export async function rekomendasi(req, res) {
                 INNER JOIN barang b ON rb.id_barang = b.id
                 ORDER BY b.nama_barang ASC
             `);
-            rows = newRows;
+            rows = dbRows || [];
+
+            if (rows.length === 0) {
+                await runPredictionProcess(alpha);
+                const [newRows] = await query(`
+                    SELECT 
+                        b.id as id_barang,
+                        b.kode_barang,
+                        b.nama_barang,
+                        b.satuan,
+                        b.satuan_beli,
+                        b.satuan_resep,
+                        b.faktor_konversi,
+                        b.stok_gudang,
+                        rb.prediksi_kebutuhan as total_prediksi_kebutuhan,
+                        rb.kebutuhan_belanja as unit_beli,
+                        rb.tgl_prediksi
+                    FROM rekomendasi_belanja rb
+                    INNER JOIN barang b ON rb.id_barang = b.id
+                    ORDER BY b.nama_barang ASC
+                `);
+                rows = newRows || [];
+            }
         }
 
         const result = [];
@@ -281,11 +331,11 @@ export async function rekomendasi(req, res) {
             const bId = parseInt(r.id_barang, 10);
             const factor = parseFloat(r.faktor_konversi) || 1.0;
             const stokGudang = parseFloat(r.stok_gudang || 0);
-            const totalPred = parseFloat(r.total_prediksi_kebutuhan || 0);
 
-            const rawSeries = await getBarangWeeklyAggregation(bId);
+            const rawSeries = await getBarangWeeklyAggregation(bId, mitraId);
             const smoothedSeries = movingAvgSmooth(rawSeries);
 
+            let totalPred = parseFloat(r.total_prediksi_kebutuhan || 0);
             let sumErr = 0.0;
             let sumAct = 0.0;
             const len = rawSeries.length;
@@ -296,6 +346,11 @@ export async function rekomendasi(req, res) {
                     const prevX = parseFloat(smoothedSeries[k - 1] || 0);
                     const prevS = S[k - 1];
                     S.push(alpha * prevX + (1.0 - alpha) * prevS);
+                }
+                if (mitraId) {
+                    const lastX = parseFloat(smoothedSeries[len - 1] || 0);
+                    const lastS = S[len - 1];
+                    totalPred = Math.max(0, alpha * lastX + (1.0 - alpha) * lastS);
                 }
                 for (let k = 0; k < len; k++) {
                     const actual = parseFloat(rawSeries[k] || 0);
@@ -308,6 +363,7 @@ export async function rekomendasi(req, res) {
             const wmapeVal = sumAct > 0 ? (sumErr / sumAct) * 100.0 : 0.0;
             const akurasiVal = Math.max(0.0, 100.0 - wmapeVal);
             const netNeed = Math.max(0.0, totalPred - stokGudang);
+            const unitBeliCalc = mitraId ? (factor > 0 ? Math.ceil(netNeed / factor) * factor : 0) : r.unit_beli;
 
             result.push({
                 ...r,
@@ -318,7 +374,7 @@ export async function rekomendasi(req, res) {
                 smoothed_series: smoothedSeries,
                 total_prediksi_kebutuhan: Math.round(totalPred * 100) / 100,
                 total_kebutuhan_bersih: Math.round(netNeed * 100) / 100,
-                unit_beli: r.unit_beli,
+                unit_beli: unitBeliCalc,
                 wmape: Math.round(wmapeVal * 100) / 100,
                 akurasi: Math.round(akurasiVal * 100) / 100
             });
@@ -332,13 +388,25 @@ export async function rekomendasi(req, res) {
 
 export async function sampleTransaksi(req, res) {
     try {
-        const [rows] = await query(`
-            SELECT t.tanggal, m.nama_menu, SUM(t.jumlah) as total_jumlah
-            FROM transaksi t
-            INNER JOIN menu m ON t.id_menu = m.id
-            GROUP BY t.tanggal, t.id_menu
-            ORDER BY t.tanggal DESC
-        `);
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+        const [rows] = mitraId
+            ? await query(`
+                SELECT t.tanggal, m.nama_menu, SUM(t.jumlah) as total_jumlah
+                FROM transaksi t
+                INNER JOIN menu m ON t.id_menu = m.id
+                WHERE t.mitra_id = ?
+                GROUP BY t.tanggal, t.id_menu, m.nama_menu
+                ORDER BY t.tanggal DESC
+            `, [mitraId])
+            : await query(`
+                SELECT t.tanggal, m.nama_menu, SUM(t.jumlah) as total_jumlah
+                FROM transaksi t
+                INNER JOIN menu m ON t.id_menu = m.id
+                GROUP BY t.tanggal, t.id_menu, m.nama_menu
+                ORDER BY t.tanggal DESC
+            `);
 
         const validDaysMap = {};
         const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -388,13 +456,25 @@ export async function sampleTransaksi(req, res) {
 
 export async function rekapPerPekan(req, res) {
     try {
-        const [rows] = await query(`
-            SELECT t.tanggal, t.id_menu, m.nama_menu, SUM(t.jumlah) as total_jumlah
-            FROM transaksi t
-            INNER JOIN menu m ON t.id_menu = m.id
-            GROUP BY t.tanggal, t.id_menu
-            ORDER BY t.tanggal ASC
-        `);
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+        const [rows] = mitraId
+            ? await query(`
+                SELECT t.tanggal, t.id_menu, m.nama_menu, SUM(t.jumlah) as total_jumlah
+                FROM transaksi t
+                INNER JOIN menu m ON t.id_menu = m.id
+                WHERE t.mitra_id = ?
+                GROUP BY t.tanggal, t.id_menu, m.nama_menu
+                ORDER BY t.tanggal ASC
+            `, [mitraId])
+            : await query(`
+                SELECT t.tanggal, t.id_menu, m.nama_menu, SUM(t.jumlah) as total_jumlah
+                FROM transaksi t
+                INNER JOIN menu m ON t.id_menu = m.id
+                GROUP BY t.tanggal, t.id_menu, m.nama_menu
+                ORDER BY t.tanggal ASC
+            `);
 
         const opDaysMap = {};
         for (const r of rows) {
@@ -470,8 +550,10 @@ export async function rekapPerPekan(req, res) {
 
 export async function chartMenu(req, res) {
     const id_menu = parseInt(req.params.id || 0, 10);
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
     try {
-        const rawSeries = await getWeeklyAggregation(id_menu);
+        const rawSeries = await getWeeklyAggregation(id_menu, mitraId);
         const smoothedSeries = movingAvgSmooth(rawSeries);
 
         const [predList] = await query('SELECT * FROM hasil_prediksi WHERE id_menu = ? LIMIT 1', [id_menu]);
@@ -537,6 +619,10 @@ export async function calculateSpecific(req, res) {
     }
 
     try {
+        await ensureMultiBoothSchema();
+        const user = req.user || getAuthUser(req);
+        const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id || req.body?.mitra_id);
+
         const [barangList] = await query('SELECT * FROM barang WHERE id = ?', [idBarang]);
         const [menuList] = await query('SELECT * FROM menu WHERE id = ?', [idMenu]);
         const [sopList] = await query('SELECT * FROM takaran WHERE id_barang = ? AND id_menu = ?', [idBarang, idMenu]);
@@ -552,7 +638,7 @@ export async function calculateSpecific(req, res) {
         const factor = parseFloat(barang.faktor_konversi) || 1.0;
         const gramasi = parseFloat(sop.gramasi) || 0.0;
 
-        const aggData = await getBarangMenuWeeklyAggregation(idBarang, idMenu);
+        const aggData = await getBarangMenuWeeklyAggregation(idBarang, idMenu, mitraId);
         const salesSeries = aggData.sales_series;
         const usageSeries = aggData.usage_series;
 
@@ -564,7 +650,11 @@ export async function calculateSpecific(req, res) {
         const smoothedUsage = movingAvgSmooth(usageSeries);
         const resUsage = runSES(usageSeries, smoothedUsage, alpha);
 
-        const stokGudang = parseFloat(barang.stok_gudang || 0);
+        let stokGudang = parseFloat(barang.stok_gudang || 0);
+        if (mitraId) {
+            const [boothRows] = await query('SELECT stok_booth FROM stok_booth WHERE mitra_id = ? AND id_barang = ?', [mitraId, idBarang]);
+            stokGudang = boothRows?.[0] ? parseFloat(boothRows[0].stok_booth || 0) : 0;
+        }
         const stokGudangBeli = factor > 0 ? Math.round((stokGudang / factor) * 100) / 100 : 0;
 
         const predUsageResep = parseFloat(resUsage.prediction_raw || 0);

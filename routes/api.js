@@ -27,32 +27,32 @@ router.put('/users/:id', requireAdminOrMitra, authController.updateUser);
 router.delete('/users/:id', requireAdminOrMitra, authController.deleteUser);
 
 // --- Stats Routes ---
-router.get('/stats', statsController.index);
+router.get('/stats', requireAuth, statsController.index);
 
-// --- Barang Routes ---
-router.get('/barang', barangController.index);
-router.post('/barang', requireAdminOrMitra, barangController.create);
-router.put('/barang/:id', requireAdminOrMitra, barangController.update);
-router.delete('/barang/:id', requireAdminOrMitra, barangController.remove);
+// --- Barang Routes (Master & Gudang = Admin; Stok Booth = Mitra) ---
+router.get('/barang', requireAuth, barangController.index);
+router.post('/barang', requireAdmin, barangController.create);
+router.put('/barang/:id', requireAdmin, barangController.update);
+router.delete('/barang/:id', requireAdmin, barangController.remove);
 router.put('/barang/:id/tambah-stok', requireAdminOrMitra, barangController.tambahStok);
 
-// --- Menu Routes ---
-router.get('/menu', menuController.index);
-router.post('/menu', requireAdminOrMitra, menuController.create);
-router.put('/menu/:id', requireAdminOrMitra, menuController.update);
-router.delete('/menu/:id', requireAdminOrMitra, menuController.remove);
+// --- Menu Routes (Read = All Auth; Write = Admin Only) ---
+router.get('/menu', requireAuth, menuController.index);
+router.post('/menu', requireAdmin, menuController.create);
+router.put('/menu/:id', requireAdmin, menuController.update);
+router.delete('/menu/:id', requireAdmin, menuController.remove);
 
-// --- Takaran (SOP) Routes ---
-router.get('/takaran', takaranController.index);
-router.get('/takaran/menu/:id_menu', takaranController.getByMenu);
-router.post('/takaran', requireAdminOrMitra, takaranController.create);
-router.delete('/takaran/:id', requireAdminOrMitra, takaranController.remove);
+// --- Takaran (SOP) Routes (Read = All Auth; Write = Admin Only) ---
+router.get('/takaran', requireAuth, takaranController.index);
+router.get('/takaran/menu/:id_menu', requireAuth, takaranController.getByMenu);
+router.post('/takaran', requireAdmin, takaranController.create);
+router.delete('/takaran/:id', requireAdmin, takaranController.remove);
 
 // Backward compatibility alias for SOP
-router.get('/sop', takaranController.index);
-router.get('/sop/menu/:id_menu', takaranController.getByMenu);
-router.post('/sop', requireAdminOrMitra, takaranController.create);
-router.delete('/sop/:id', requireAdminOrMitra, takaranController.remove);
+router.get('/sop', requireAuth, takaranController.index);
+router.get('/sop/menu/:id_menu', requireAuth, takaranController.getByMenu);
+router.post('/sop', requireAdmin, takaranController.create);
+router.delete('/sop/:id', requireAdmin, takaranController.remove);
 
 // --- Franchise Pricing & Margin Routes (Write = Admin Only; Read = safe filtered for Mitra) ---
 router.get('/franchise/harga', requireAdminOrMitra, franchiseController.listHargaFranchise);
@@ -77,39 +77,39 @@ router.get('/keuangan/manual', requireAdminOrMitra, franchiseController.listKeua
 router.post('/keuangan/manual', requireAdminOrMitra, franchiseController.createKeuanganManual);
 router.delete('/keuangan/manual/:id', requireAdminOrMitra, franchiseController.deleteKeuanganManual);
 
-// --- Transaksi Routes ---
-router.get('/transaksi', transaksiController.index);
-router.post('/transaksi', transaksiController.create);
-router.put('/transaksi/:id', transaksiController.update);
-router.delete('/transaksi/:id', transaksiController.remove);
-router.post('/transaksi/import', upload.single('file'), transaksiController.importTransactions);
-router.post('/transaksi/reset', transaksiController.reset);
-router.post('/transaksi/restore', transaksiController.restore);
-router.get('/transaksi/batches', transaksiController.getBatches);
-router.post('/transaksi/restore-batch/:id', transaksiController.restoreBatch);
+// --- Transaksi Routes (Isolated per Booth / Mitra) ---
+router.get('/transaksi', requireAuth, transaksiController.index);
+router.post('/transaksi', requireAuth, transaksiController.create);
+router.put('/transaksi/:id', requireAdminOrMitra, transaksiController.update);
+router.delete('/transaksi/:id', requireAdminOrMitra, transaksiController.remove);
+router.post('/transaksi/import', requireAdminOrMitra, upload.single('file'), transaksiController.importTransactions);
+router.post('/transaksi/reset', requireAdmin, transaksiController.reset);
+router.post('/transaksi/restore', requireAdmin, transaksiController.restore);
+router.get('/transaksi/batches', requireAdmin, transaksiController.getBatches);
+router.post('/transaksi/restore-batch/:id', requireAdmin, transaksiController.restoreBatch);
 
-// --- Absensi & Jam Kerja Routes ---
-router.get('/absensi', absensiController.getAbsensi);
-router.post('/absensi', absensiController.createAbsensi);
-router.put('/absensi/:id', absensiController.updateAbsensi);
-router.delete('/absensi/:id', absensiController.deleteAbsensi);
-router.get('/jamkerja', absensiController.getJamKerja);
-router.post('/jamkerja', absensiController.saveJamKerja);
-router.put('/jamkerja', absensiController.saveJamKerja);
+// --- Absensi & Jam Kerja Routes (Isolated per Booth / Mitra) ---
+router.get('/absensi', requireAuth, absensiController.getAbsensi);
+router.post('/absensi', requireAuth, absensiController.createAbsensi);
+router.put('/absensi/:id', requireAdminOrMitra, absensiController.updateAbsensi);
+router.delete('/absensi/:id', requireAdminOrMitra, absensiController.deleteAbsensi);
+router.get('/jamkerja', requireAuth, absensiController.getJamKerja);
+router.post('/jamkerja', requireAdmin, absensiController.saveJamKerja);
+router.put('/jamkerja', requireAdmin, absensiController.saveJamKerja);
 
-// --- Predict Routes ---
-router.get('/predict', predictController.index);
-router.post('/predict', predictController.index);
-router.get('/predict/alpha', predictController.getAlpha);
-router.get('/predict/auto', predictController.auto);
-router.post('/predict/auto', predictController.auto);
-router.get('/prediksi/hasil', predictController.hasil);
-router.get('/prediksi/rekomendasi', predictController.rekomendasi);
-router.get('/prediksi/sample', predictController.sampleTransaksi);
-router.get('/prediksi/rekap-pekan', predictController.rekapPerPekan);
-router.get('/predict/barang-menus/:id', predictController.getMenusForBarang);
-router.get('/predict/specific', predictController.calculateSpecific);
-router.post('/predict/specific', predictController.calculateSpecific);
-router.get('/chart-menu/:id', predictController.chartMenu);
+// --- Predict Routes (Scoped per Booth when Mitra/Kasir or ?mitra_id=...) ---
+router.get('/predict', requireAuth, predictController.index);
+router.post('/predict', requireAuth, predictController.index);
+router.get('/predict/alpha', requireAuth, predictController.getAlpha);
+router.get('/predict/auto', requireAuth, predictController.auto);
+router.post('/predict/auto', requireAuth, predictController.auto);
+router.get('/prediksi/hasil', requireAuth, predictController.hasil);
+router.get('/prediksi/rekomendasi', requireAuth, predictController.rekomendasi);
+router.get('/prediksi/sample', requireAuth, predictController.sampleTransaksi);
+router.get('/prediksi/rekap-pekan', requireAuth, predictController.rekapPerPekan);
+router.get('/predict/barang-menus/:id', requireAuth, predictController.getMenusForBarang);
+router.get('/predict/specific', requireAuth, predictController.calculateSpecific);
+router.post('/predict/specific', requireAuth, predictController.calculateSpecific);
+router.get('/chart-menu/:id', requireAuth, predictController.chartMenu);
 
 export default router;

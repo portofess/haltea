@@ -1,5 +1,5 @@
 import bcrypt from 'bcryptjs';
-import { query } from '../config/database.js';
+import { query, isPostgres } from '../config/database.js';
 import { signToken, getAuthUser } from '../utils/jwtHelper.js';
 
 // In-memory fallback accounts (3 Roles: admin, mitra, kasir)
@@ -14,9 +14,29 @@ async function ensureUsersSchema() {
     if (usersSchemaChecked) return;
     usersSchemaChecked = true;
     try {
-        await query("ALTER TABLE users MODIFY COLUMN role VARCHAR(20) NOT NULL DEFAULT 'kasir'").catch(() => {});
-        await query('ALTER TABLE users ADD COLUMN mitra_id INT NULL DEFAULT NULL').catch(() => {});
-        await query('ALTER TABLE users ADD COLUMN nama_booth VARCHAR(120) NULL DEFAULT NULL').catch(() => {});
+        if (isPostgres) {
+            await query(`
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    username VARCHAR(100) NOT NULL UNIQUE,
+                    password VARCHAR(255) NOT NULL,
+                    role VARCHAR(30) NOT NULL DEFAULT 'kasir',
+                    nama VARCHAR(255),
+                    mitra_id INT NULL,
+                    nama_booth VARCHAR(120) NULL,
+                    avatar TEXT NULL,
+                    is_active SMALLINT NOT NULL DEFAULT 1,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `).catch(() => {});
+            await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS mitra_id INT NULL').catch(() => {});
+            await query('ALTER TABLE users ADD COLUMN IF NOT EXISTS nama_booth VARCHAR(120) NULL').catch(() => {});
+        } else {
+            await query("ALTER TABLE users MODIFY COLUMN role VARCHAR(20) NOT NULL DEFAULT 'kasir'").catch(() => {});
+            await query('ALTER TABLE users ADD COLUMN mitra_id INT NULL DEFAULT NULL').catch(() => {});
+            await query('ALTER TABLE users ADD COLUMN nama_booth VARCHAR(120) NULL DEFAULT NULL').catch(() => {});
+        }
     } catch (e) {
         // Ignore if DB offline or already migrated
     }
@@ -39,19 +59,31 @@ export async function login(req, res) {
         // Auto-seed default accounts if table is empty
         try {
             const [userCount] = await query('SELECT COUNT(*) as count FROM users');
-            if (userCount[0].count === 0) {
-                await query(`
-                    INSERT INTO users (username, password, role, nama, mitra_id, nama_booth, avatar) VALUES
-                    ('admin', 'admin123', 'admin', 'Admin Gudang Pusat', NULL, 'Gudang Pusat HALTEA', NULL),
-                    ('mitra', 'mitra123', 'mitra', 'Mitra Booth Pusat', NULL, 'HALTEA Booth Pusat', NULL),
-                    ('kasir', 'kasir123', 'kasir', 'Kasir Booth Pusat', 2, 'HALTEA Booth Pusat', NULL)
-                `);
+            if (Number(userCount?.[0]?.count || 0) === 0) {
+                const hashAdmin = await bcrypt.hash('admin123', 10);
+                const hashMitra = await bcrypt.hash('mitra123', 10);
+                const hashKasir = await bcrypt.hash('kasir123', 10);
+                const [insAdmin] = await query(
+                    "INSERT INTO users (username, password, role, nama, mitra_id, nama_booth, avatar) VALUES ('admin', ?, 'admin', 'Admin Gudang Pusat', NULL, 'Gudang Pusat HALTEA', NULL)",
+                    [hashAdmin]
+                );
+                const [insMitra] = await query(
+                    "INSERT INTO users (username, password, role, nama, mitra_id, nama_booth, avatar) VALUES ('mitra', ?, 'mitra', 'Mitra Booth Pusat', NULL, 'HALTEA Booth Pusat', NULL)",
+                    [hashMitra]
+                );
+                const mitraSeedId = insMitra?.insertId || 2;
+                await query(
+                    "INSERT INTO users (username, password, role, nama, mitra_id, nama_booth, avatar) VALUES ('kasir', ?, 'kasir', 'Kasir Booth Pusat', ?, 'HALTEA Booth Pusat', NULL)",
+                    [hashKasir, mitraSeedId]
+                );
             } else {
                 // Ensure a default 'mitra' account exists if upgrading from 2-role DB
                 const [mitraCheck] = await query("SELECT id FROM users WHERE role = 'mitra' LIMIT 1");
                 if (!mitraCheck || mitraCheck.length === 0) {
+                    const hashMitra = await bcrypt.hash('mitra123', 10);
                     const [ins] = await query(
-                        "INSERT INTO users (username, password, role, nama, nama_booth, avatar) VALUES ('mitra', 'mitra123', 'mitra', 'Mitra Booth Pusat', 'HALTEA Booth Pusat', NULL)"
+                        "INSERT INTO users (username, password, role, nama, nama_booth, avatar) VALUES ('mitra', ?, 'mitra', 'Mitra Booth Pusat', 'HALTEA Booth Pusat', NULL)",
+                        [hashMitra]
                     );
                     if (ins && ins.insertId) {
                         await query("UPDATE users SET mitra_id = ? WHERE role = 'kasir' AND mitra_id IS NULL", [ins.insertId]).catch(() => {});
@@ -196,7 +228,7 @@ export async function updateProfile(req, res) {
         let newPassword = user.password;
 
         if (password && password.trim() !== '') {
-            newPassword = password.trim();
+            newPassword = await bcrypt.hash(password.trim(), 10);
         }
 
         try {
@@ -308,9 +340,10 @@ export async function createUser(req, res) {
             }
         }
 
+        const hashedPass = await bcrypt.hash(password.trim(), 10);
         const [result] = await query(
             'INSERT INTO users (username, password, role, nama, mitra_id, nama_booth, avatar) VALUES (?, ?, ?, ?, ?, ?, NULL)',
-            [cleanUser, password.trim(), cleanRole, cleanNama, resolvedMitraId, resolvedBooth]
+            [cleanUser, hashedPass, cleanRole, cleanNama, resolvedMitraId, resolvedBooth]
         );
 
         return res.status(201).json({
@@ -371,7 +404,7 @@ export async function updateUser(req, res) {
         let newPassword = user.password;
 
         if (password && password.trim() !== '') {
-            newPassword = password.trim();
+            newPassword = await bcrypt.hash(password.trim(), 10);
         }
 
         try {

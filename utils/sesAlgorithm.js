@@ -14,13 +14,10 @@ function formatDateKey(date) {
 /**
  * Get operational days mapping (Exclude Sunday / Day 0, 6 operational days per block)
  */
-async function getOperationalDaysMapping() {
-    const [allRows] = await query(`
-        SELECT tanggal 
-        FROM transaksi 
-        GROUP BY tanggal 
-        ORDER BY tanggal ASC
-    `);
+async function getOperationalDaysMapping(mitraId = null) {
+    const [allRows] = mitraId
+        ? await query(`SELECT tanggal FROM transaksi WHERE mitra_id = ? GROUP BY tanggal ORDER BY tanggal ASC`, [mitraId])
+        : await query(`SELECT tanggal FROM transaksi GROUP BY tanggal ORDER BY tanggal ASC`);
 
     const opDays = {};
     for (const r of allRows) {
@@ -45,16 +42,12 @@ async function getOperationalDaysMapping() {
 /**
  * Weekly aggregation for a specific menu
  */
-export async function getWeeklyAggregation(menuId) {
-    const dayToBlock = await getOperationalDaysMapping();
+export async function getWeeklyAggregation(menuId, mitraId = null) {
+    const dayToBlock = await getOperationalDaysMapping(mitraId);
 
-    const [rows] = await query(`
-        SELECT tanggal, SUM(jumlah) as total 
-        FROM transaksi 
-        WHERE id_menu = ? 
-        GROUP BY tanggal 
-        ORDER BY tanggal ASC
-    `, [menuId]);
+    const [rows] = mitraId
+        ? await query(`SELECT tanggal, SUM(jumlah) as total FROM transaksi WHERE id_menu = ? AND mitra_id = ? GROUP BY tanggal ORDER BY tanggal ASC`, [menuId, mitraId])
+        : await query(`SELECT tanggal, SUM(jumlah) as total FROM transaksi WHERE id_menu = ? GROUP BY tanggal ORDER BY tanggal ASC`, [menuId]);
 
     const series = [0.0, 0.0, 0.0, 0.0];
     for (const row of rows) {
@@ -75,16 +68,24 @@ export async function getWeeklyAggregation(menuId) {
 /**
  * Weekly aggregation for a raw material
  */
-export async function getBarangWeeklyAggregation(idBarang) {
-    const dayToBlock = await getOperationalDaysMapping();
+export async function getBarangWeeklyAggregation(idBarang, mitraId = null) {
+    const dayToBlock = await getOperationalDaysMapping(mitraId);
 
-    const [rows] = await query(`
-        SELECT t.tanggal, (t.jumlah * s.gramasi) as usage_amount 
-        FROM transaksi t 
-        INNER JOIN takaran s ON t.id_menu = s.id_menu 
-        WHERE s.id_barang = ? 
-        ORDER BY t.tanggal ASC
-    `, [idBarang]);
+    const [rows] = mitraId
+        ? await query(`
+            SELECT t.tanggal, (t.jumlah * s.gramasi) as usage_amount 
+            FROM transaksi t 
+            INNER JOIN takaran s ON t.id_menu = s.id_menu 
+            WHERE s.id_barang = ? AND t.mitra_id = ?
+            ORDER BY t.tanggal ASC
+        `, [idBarang, mitraId])
+        : await query(`
+            SELECT t.tanggal, (t.jumlah * s.gramasi) as usage_amount 
+            FROM transaksi t 
+            INNER JOIN takaran s ON t.id_menu = s.id_menu 
+            WHERE s.id_barang = ? 
+            ORDER BY t.tanggal ASC
+        `, [idBarang]);
 
     const series = [0.0, 0.0, 0.0, 0.0];
     for (const r of rows) {
@@ -105,16 +106,24 @@ export async function getBarangWeeklyAggregation(idBarang) {
 /**
  * Weekly aggregation for a specific combination of Barang and Menu
  */
-export async function getBarangMenuWeeklyAggregation(idBarang, idMenu) {
-    const dayToBlock = await getOperationalDaysMapping();
+export async function getBarangMenuWeeklyAggregation(idBarang, idMenu, mitraId = null) {
+    const dayToBlock = await getOperationalDaysMapping(mitraId);
 
-    const [rows] = await query(`
-        SELECT t.tanggal, t.jumlah as menu_sales_qty, s.gramasi, (t.jumlah * s.gramasi) as usage_amount 
-        FROM transaksi t 
-        INNER JOIN takaran s ON t.id_menu = s.id_menu 
-        WHERE s.id_barang = ? AND t.id_menu = ? 
-        ORDER BY t.tanggal ASC
-    `, [idBarang, idMenu]);
+    const [rows] = mitraId
+        ? await query(`
+            SELECT t.tanggal, t.jumlah as menu_sales_qty, s.gramasi, (t.jumlah * s.gramasi) as usage_amount 
+            FROM transaksi t 
+            INNER JOIN takaran s ON t.id_menu = s.id_menu 
+            WHERE s.id_barang = ? AND t.id_menu = ? AND t.mitra_id = ?
+            ORDER BY t.tanggal ASC
+        `, [idBarang, idMenu, mitraId])
+        : await query(`
+            SELECT t.tanggal, t.jumlah as menu_sales_qty, s.gramasi, (t.jumlah * s.gramasi) as usage_amount 
+            FROM transaksi t 
+            INNER JOIN takaran s ON t.id_menu = s.id_menu 
+            WHERE s.id_barang = ? AND t.id_menu = ? 
+            ORDER BY t.tanggal ASC
+        `, [idBarang, idMenu]);
 
     const salesSeries = [0.0, 0.0, 0.0, 0.0];
     const usageSeries = [0.0, 0.0, 0.0, 0.0];

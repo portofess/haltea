@@ -1,32 +1,61 @@
-import { query } from '../config/database.js';
+import { query, isPostgres } from '../config/database.js';
+import { getAuthUser } from '../utils/jwtHelper.js';
+import { resolveEffectiveMitraId, ensureMultiBoothSchema } from '../utils/boothHelper.js';
 
 // Ensure table exists
 async function ensureTables() {
     try {
-        await query(`
-            CREATE TABLE IF NOT EXISTS absensi (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                tanggal DATE NOT NULL,
-                nama_staff VARCHAR(100) NOT NULL,
-                jam_masuk VARCHAR(20) DEFAULT '-',
-                jam_pulang VARCHAR(20) DEFAULT '-',
-                status VARCHAR(50) DEFAULT 'Hadir',
-                keterangan TEXT,
-                foto LONGTEXT,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-        `);
+        await ensureMultiBoothSchema();
+        if (isPostgres) {
+            await query(`
+                CREATE TABLE IF NOT EXISTS absensi (
+                    id SERIAL PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    nama_staff VARCHAR(100) NOT NULL,
+                    mitra_id INT NULL,
+                    nama_booth VARCHAR(120) NULL,
+                    jam_masuk VARCHAR(20) DEFAULT '-',
+                    jam_pulang VARCHAR(20) DEFAULT '-',
+                    status VARCHAR(50) DEFAULT 'Hadir',
+                    keterangan TEXT,
+                    foto TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS jam_kerja (
+                    id SERIAL PRIMARY KEY,
+                    jam_masuk VARCHAR(20) DEFAULT '08:00:00',
+                    jam_pulang VARCHAR(20) DEFAULT '16:00:00',
+                    toleransi_menit INT DEFAULT 10
+                )
+            `);
+        } else {
+            await query(`
+                CREATE TABLE IF NOT EXISTS absensi (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    tanggal DATE NOT NULL,
+                    nama_staff VARCHAR(100) NOT NULL,
+                    mitra_id INT NULL,
+                    nama_booth VARCHAR(120) NULL,
+                    jam_masuk VARCHAR(20) DEFAULT '-',
+                    jam_pulang VARCHAR(20) DEFAULT '-',
+                    status VARCHAR(50) DEFAULT 'Hadir',
+                    keterangan TEXT,
+                    foto LONGTEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            `);
+            await query(`
+                CREATE TABLE IF NOT EXISTS jam_kerja (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    jam_masuk VARCHAR(20) DEFAULT '08:00:00',
+                    jam_pulang VARCHAR(20) DEFAULT '16:00:00',
+                    toleransi_menit INT DEFAULT 10
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            `);
+        }
 
-        await query(`
-            CREATE TABLE IF NOT EXISTS jam_kerja (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                jam_masuk VARCHAR(20) DEFAULT '08:00:00',
-                jam_pulang VARCHAR(20) DEFAULT '16:00:00',
-                toleransi_menit INT DEFAULT 10
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-        `);
-
-        // Check if jam_kerja has default row
         const [rows] = await query('SELECT * FROM jam_kerja LIMIT 1');
         if (!rows || rows.length === 0) {
             await query('INSERT INTO jam_kerja (jam_masuk, jam_pulang, toleransi_menit) VALUES (?, ?, ?)', ['08:00:00', '16:00:00', 10]);
@@ -43,11 +72,19 @@ let memoryJamKerja = { jam_masuk: '08:00:00', jam_pulang: '16:00:00', toleransi_
 ensureTables();
 
 export async function getAbsensi(req, res) {
+    await ensureTables();
     const { tanggal, from, to, nama_staff, bulan } = req.query;
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user, req.query.mitra_id);
+
     try {
         let sql = 'SELECT * FROM absensi WHERE 1=1';
         const params = [];
 
+        if (mitraId) {
+            sql += ' AND mitra_id = ?';
+            params.push(mitraId);
+        }
         if (tanggal) {
             sql += ' AND tanggal = ?';
             params.push(tanggal);
@@ -64,17 +101,24 @@ export async function getAbsensi(req, res) {
             sql += ' AND LOWER(nama_staff) LIKE ?';
             params.push(`%${nama_staff.toLowerCase()}%`);
         }
-        if (bulan) {
-            sql += ' AND DATE_FORMAT(tanggal, "%Y-%m") = ?';
-            params.push(bulan);
+        if (bulan && /^\d{4}-\d{2}$/.test(bulan)) {
+            const [y, m] = bulan.split('-').map(Number);
+            const lastDay = new Date(y, m, 0).getDate();
+            sql += ' AND tanggal >= ? AND tanggal <= ?';
+            params.push(`${bulan}-01`, `${bulan}-${String(lastDay).padStart(2, '0')}`);
         }
 
         sql += ' ORDER BY tanggal DESC, id DESC';
         const [rows] = await query(sql, params);
-        return res.json(rows || []);
+        const formatted = (rows || []).map(r => ({
+            ...r,
+            tanggal: r.tanggal instanceof Date ? r.tanggal.toISOString().slice(0, 10) : String(r.tanggal || '').slice(0, 10)
+        }));
+        return res.json(formatted);
     } catch (err) {
         // Fallback to memory
         let filtered = [...memoryAbsensi];
+        if (mitraId) filtered = filtered.filter(a => Number(a.mitra_id) === Number(mitraId));
         if (tanggal) filtered = filtered.filter(a => a.tanggal === tanggal);
         if (from) filtered = filtered.filter(a => a.tanggal >= from);
         if (to) filtered = filtered.filter(a => a.tanggal <= to);
@@ -85,7 +129,12 @@ export async function getAbsensi(req, res) {
 }
 
 export async function createAbsensi(req, res) {
+    await ensureTables();
     const { tanggal, nama_staff, jam_masuk, jam_pulang, status, keterangan, foto } = req.body;
+    const user = req.user || getAuthUser(req);
+    const mitraId = resolveEffectiveMitraId(user, req.body?.mitra_id);
+    const namaBooth = user?.nama_booth || null;
+
     const tgl = tanggal || new Date().toISOString().slice(0, 10);
     const staff = nama_staff || 'Kasir Haltea';
     const masuk = jam_masuk || '-';
@@ -95,8 +144,9 @@ export async function createAbsensi(req, res) {
     const ft = foto || 'haltea-logo.png';
 
     try {
-        // Check if record exists for same staff and date
-        const [existing] = await query('SELECT id FROM absensi WHERE tanggal = ? AND nama_staff = ? LIMIT 1', [tgl, staff]);
+        const [existing] = mitraId
+            ? await query('SELECT id FROM absensi WHERE tanggal = ? AND nama_staff = ? AND mitra_id = ? LIMIT 1', [tgl, staff, mitraId])
+            : await query('SELECT id FROM absensi WHERE tanggal = ? AND nama_staff = ? LIMIT 1', [tgl, staff]);
         if (existing && existing.length > 0) {
             const id = existing[0].id;
             await query(
@@ -107,13 +157,12 @@ export async function createAbsensi(req, res) {
         }
 
         const [result] = await query(
-            'INSERT INTO absensi (tanggal, nama_staff, jam_masuk, jam_pulang, status, keterangan, foto) VALUES (?, ?, ?, ?, ?, ?, ?)',
-            [tgl, staff, masuk, pulang, st, ket, ft]
+            'INSERT INTO absensi (tanggal, nama_staff, mitra_id, nama_booth, jam_masuk, jam_pulang, status, keterangan, foto) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [tgl, staff, mitraId, namaBooth, masuk, pulang, st, ket, ft]
         );
         return res.status(201).json({ success: true, message: 'Absensi berhasil dicatat', id: result.insertId });
     } catch (err) {
-        // Memory fallback
-        const existingIdx = memoryAbsensi.findIndex(a => a.tanggal === tgl && a.nama_staff === staff);
+        const existingIdx = memoryAbsensi.findIndex(a => a.tanggal === tgl && a.nama_staff === staff && Number(a.mitra_id) === Number(mitraId));
         if (existingIdx !== -1) {
             memoryAbsensi[existingIdx] = {
                 ...memoryAbsensi[existingIdx],
@@ -129,6 +178,8 @@ export async function createAbsensi(req, res) {
             id: Date.now(),
             tanggal: tgl,
             nama_staff: staff,
+            mitra_id: mitraId,
+            nama_booth: namaBooth,
             jam_masuk: masuk,
             jam_pulang: pulang,
             status: st,

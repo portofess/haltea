@@ -2878,7 +2878,8 @@
         const isAdmin = getRole() === 'admin';
         const isMitraOrderKePusat = !isAdmin && activeBelanjaTab === 'utama';
         try {
-            const res = await apiFetch('/api/prediksi/rekomendasi');
+            const mitraQs = isAdmin && window.selectedPrediksiMitraId ? `?mitra_id=${encodeURIComponent(window.selectedPrediksiMitraId)}` : '';
+            const res = await apiFetch(`/api/prediksi/rekomendasi${mitraQs}`);
             const rekom = res && res.ok ? await res.json() : [];
             const list = Array.isArray(rekom) ? rekom : (rekom.data || rekom.rekomendasi || []);
             const needed = list.filter(r => (Number(r.rekomendasi_beli || r.jumlah_beli || r.kebutuhan || 0)) > 0);
@@ -3010,12 +3011,14 @@
         const container = document.getElementById('page-laporan-keuangan');
         if (!container) return;
 
-        const [trxRes] = await Promise.all([
+        const tasks = [
             apiFetch('/api/transaksi'),
             fetchOrders(),
             fetchBelanja(),
             fetchKeuManual()
-        ]);
+        ];
+        if (getRole() === 'admin') tasks.push(fetchMitraUsers());
+        const [trxRes] = await Promise.all(tasks);
         cachedTrx = trxRes && trxRes.ok ? await trxRes.json() : [];
         if (!Array.isArray(cachedTrx)) cachedTrx = cachedTrx.data || [];
 
@@ -3319,22 +3322,77 @@
         const periodTrx = cachedTrx.filter(t => filterByPeriod(t.tanggal));
         const totalOmzetBooth = periodTrx.reduce((s, t) => s + (Number(t.total_bayar) || 0), 0);
         const totalCupBooth = periodTrx.reduce((s, t) => s + (Number(t.jumlah) || 0), 0);
+
+        const boothMap = {};
+        stateMitraUsers.forEach(m => {
+            const label = m.nama_booth || m.nama || `Mitra #${m.id}`;
+            boothMap[String(m.id)] = { label, owner: m.nama || '-', trxCount: 0, cup: 0, omzet: 0 };
+        });
+        periodTrx.forEach(t => {
+            const key = t.mitra_id ? String(t.mitra_id) : (t.nama_booth ? `name:${t.nama_booth}` : 'unassigned');
+            if (!boothMap[key]) {
+                boothMap[key] = {
+                    label: t.nama_booth || (t.mitra_id ? `Booth #${t.mitra_id}` : 'Booth Pusat / Umum'),
+                    owner: '-',
+                    trxCount: 0,
+                    cup: 0,
+                    omzet: 0
+                };
+            }
+            boothMap[key].trxCount += 1;
+            boothMap[key].cup += Number(t.jumlah) || 0;
+            boothMap[key].omzet += Number(t.total_bayar) || 0;
+        });
+        const boothRows = Object.values(boothMap).sort((a, b) => b.omzet - a.omzet);
+
         return `
-        <div class="glass-stat rounded-3xl p-5 border border-gray-200/80 dark:border-gray-800">
-            <div class="flex items-center justify-between mb-3">
-                <div>
-                    <h3 class="font-bold text-sm text-gray-900 dark:text-white">Pantauan Performa Booth Mitra (Hanya Monitoring)</h3>
-                    <p class="text-[11px] text-gray-500">Data ini adalah omzet penjualan minuman di booth mitra dan <b>tidak dicampur</b> ke kas Gudang Pusat.</p>
+        <div class="space-y-4">
+            <div class="glass-stat rounded-3xl p-5 border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                <div class="flex items-center justify-between mb-3">
+                    <div>
+                        <h3 class="font-bold text-sm text-gray-900 dark:text-white">Pantauan Performa Booth Mitra (Hanya Monitoring)</h3>
+                        <p class="text-[11px] text-gray-500">Data ini adalah omzet penjualan minuman per booth mitra dan <b>tidak dicampur</b> ke kas Gudang Pusat.</p>
+                    </div>
                 </div>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60">
-                    <span class="text-[11px] font-bold uppercase text-gray-400">Total Omzet Semua Booth</span>
-                    <div class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">${rp(totalOmzetBooth)}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
+                        <span class="text-[11px] font-bold uppercase text-gray-400">Total Booth Aktif</span>
+                        <div class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">${boothRows.length} Booth</div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
+                        <span class="text-[11px] font-bold uppercase text-gray-400">Total Omzet Semua Booth</span>
+                        <div class="text-2xl font-extrabold text-gray-900 dark:text-white mt-1">${rp(totalOmzetBooth)}</div>
+                    </div>
+                    <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60 border border-gray-100 dark:border-gray-800">
+                        <span class="text-[11px] font-bold uppercase text-gray-400">Total Cup Terjual</span>
+                        <div class="text-2xl font-extrabold text-red-600 mt-1">${totalCupBooth.toLocaleString('id-ID')} Cup</div>
+                    </div>
                 </div>
-                <div class="p-4 rounded-2xl bg-gray-50 dark:bg-gray-800/60">
-                    <span class="text-[11px] font-bold uppercase text-gray-400">Total Cup Terjual</span>
-                    <div class="text-2xl font-extrabold text-red-600 mt-1">${totalCupBooth.toLocaleString('id-ID')} Cup</div>
+                <div class="overflow-x-auto rounded-2xl border border-gray-200 dark:border-gray-800">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-800 text-[11px] uppercase text-gray-500">
+                                <th class="py-2.5 px-3 font-bold">Booth / Mitra</th>
+                                <th class="py-2.5 px-3 font-bold text-right">Transaksi</th>
+                                <th class="py-2.5 px-3 font-bold text-right">Cup Terjual</th>
+                                <th class="py-2.5 px-3 font-bold text-right">Omzet Penjualan</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100 dark:divide-gray-800 text-xs">
+                            ${boothRows.length === 0 ? `
+                            <tr><td colspan="4" class="py-6 text-center text-gray-400">Belum ada data transaksi booth pada periode ini.</td></tr>` :
+                            boothRows.map(b => `
+                            <tr class="hover:bg-gray-50/70 dark:hover:bg-gray-800/30">
+                                <td class="py-2.5 px-3">
+                                    <div class="font-bold text-gray-900 dark:text-white">${esc(b.label)}</div>
+                                    ${b.owner && b.owner !== '-' ? `<div class="text-[11px] text-gray-400">Pemilik: ${esc(b.owner)}</div>` : ''}
+                                </td>
+                                <td class="py-2.5 px-3 text-right font-semibold text-gray-700 dark:text-gray-300">${b.trxCount.toLocaleString('id-ID')}</td>
+                                <td class="py-2.5 px-3 text-right font-semibold text-gray-700 dark:text-gray-300">${b.cup.toLocaleString('id-ID')} Cup</td>
+                                <td class="py-2.5 px-3 text-right font-bold text-gray-900 dark:text-white">${rp(b.omzet)}</td>
+                            </tr>`).join('')}
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>`;
@@ -3397,28 +3455,38 @@
         if (!bar) {
             bar = document.createElement('div');
             bar.id = 'prediksi-franchise-bar';
-            bar.className = 'mb-4 p-3.5 rounded-2xl bg-sky-50/80 dark:bg-sky-950/30 border border-sky-300 dark:border-sky-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
+            bar.className = 'mb-4 p-3.5 rounded-2xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3';
             page.insertBefore(bar, page.firstChild);
         }
         const isAdmin = getRole() === 'admin';
         if (isAdmin) await fetchMitraUsers();
+        const activeMitra = window.selectedPrediksiMitraId ? `mitra_${window.selectedPrediksiMitraId}` : 'all';
 
         bar.innerHTML = `
             <div class="flex flex-wrap items-center gap-2.5 text-xs">
-                <span class="font-bold text-sky-900 dark:text-sky-200 flex items-center gap-1.5">
-                    <i class="fas fa-store text-sky-600"></i>
+                <span class="font-bold text-gray-800 dark:text-gray-200 flex items-center gap-1.5">
+                    <i class="fas fa-store text-gray-500"></i>
                     ${isAdmin ? 'Sumber Prediksi:' : `Prediksi Khusus Booth: ${esc(getUser().nama_booth || getUser().nama)}`}
                 </span>
                 ${isAdmin ? `
-                <select id="prediksi-scope-filter" onchange="showToast('Menampilkan prediksi untuk: ' + this.options[this.selectedIndex].text, 'info')" class="rounded-xl px-3 py-1.5 text-xs font-bold ${CLS_EDITABLE}">
-                    <option value="all">Semua Booth Mitra (Gabungan Gudang)</option>
-                    ${stateMitraUsers.map(m => `<option value="mitra_${m.id}">Booth: ${esc(m.nama_booth || m.nama)}</option>`).join('')}
+                <select id="prediksi-scope-filter" onchange="FranchiseApp.onChangePrediksiScope(this.value)" class="rounded-xl px-3 py-1.5 text-xs font-bold ${CLS_EDITABLE}">
+                    <option value="all" ${activeMitra === 'all' ? 'selected' : ''}>Semua Booth Mitra (Gabungan Gudang)</option>
+                    ${stateMitraUsers.map(m => `<option value="mitra_${m.id}" ${activeMitra === 'mitra_' + m.id ? 'selected' : ''}>Booth: ${esc(m.nama_booth || m.nama)}</option>`).join('')}
                 </select>` : ''}
             </div>
             <button onclick="FranchiseApp.goBelanjaFromPrediksi()" class="bg-red-600 hover:bg-red-700 text-white font-bold px-4 py-2 rounded-xl text-xs flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
                 <i class="fas fa-cart-plus"></i>
                 ${isAdmin ? 'Bawa ke Belanja Supplier' : 'Bawa ke Order Bahan Pusat'}
             </button>`;
+    }
+
+    async function onChangePrediksiScope(val) {
+        window.selectedPrediksiMitraId = val && val.startsWith('mitra_') ? val.replace('mitra_', '') : '';
+        if (typeof window.loadPrediksi === 'function') {
+            await window.loadPrediksi();
+        }
+        const label = val && val.startsWith('mitra_') ? 'booth terpilih' : 'semua booth (gabungan gudang)';
+        showToast(`Menampilkan prediksi untuk ${label}`, 'info');
     }
 
     async function goBelanjaFromPrediksi() {
@@ -3583,6 +3651,7 @@
         },
         submitKeuManual,
         deleteKeuManual,
-        exportKeuanganCSV
+        exportKeuanganCSV,
+        onChangePrediksiScope
     };
 })();
