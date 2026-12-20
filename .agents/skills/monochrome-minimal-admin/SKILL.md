@@ -19,8 +19,8 @@ Gaya desain ini mengacu pada estetika **Ultra-Clean Monochrome SaaS Console** (r
 | **Canvas Utama** | `#FFFFFF` (`bg-white`) | Latar halaman utama, sidebar, kartu, dan tabel |
 | **Surface Halus** | `#F8FAFC` / `#F3F4F6` (`bg-slate-50` / `bg-gray-100`) | Background item sidebar aktif, header tabel, hover baris |
 | **Border Hairline** | `#E5E7EB` (`border-gray-200`) | Pemisah sidebar, header, kartu, baris tabel, input |
-| **Primary Action** | `#0F172A` (`bg-slate-900`) | Tombol utama (`+ Buat Baru`, `Simpan`, `Cetak Nota`), teks judul, nilai angka utama |
-| **Primary Hover** | `#1E293B` (`hover:bg-slate-800`) | State hover tombol utama |
+| **Primary Action** | `linear-gradient(135deg, #DC2626, #B91C1C)` | Tombol utama (`+ Buat Baru`, `Simpan`, `+ Tambah`, tab aktif) agar selaras dengan identitas brand HALTEA |
+| **Primary Hover** | `linear-gradient(135deg, #B91C1C, #991B1B)` | State hover tombol utama |
 | **Teks Sekunder** | `#64748B` (`text-slate-500`) | Subjudul, ikon/teks menu tidak aktif, keterangan kecil |
 | **Teks Label** | `#94A3B8` (`text-slate-400`) | Label section (`MENU`), header tabel huruf kapital |
 | **Status Sukses** | `#ECFDF5` bg / `#059669` text | Pill kecil (`Lunas`, `Selesai`, `Aktif`) & titik indikator online |

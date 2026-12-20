@@ -208,7 +208,7 @@ h3, td, .tabular-nums {
     font-variant-numeric: tabular-nums;
 }
 
-/* ----- Primary Buttons -> Solid Charcoal #0F172A ----- */
+/* ----- Primary Buttons -> Clean HALTEA Red Gradient (Single-Line) ----- */
 button.bg-red-600,
 button.bg-red-500,
 button.bg-emerald-600,
@@ -216,14 +216,18 @@ button.bg-blue-600,
 button.bg-purple-600,
 button.bg-amber-600,
 button.bg-indigo-600,
+button.bg-gray-900,
+button.bg-slate-900,
+button.bg-black,
 a.bg-red-600,
 a.bg-emerald-600,
+a.bg-gray-900,
 .gradient-btn {
-    background: #0f172a !important;
-    background-image: none !important;
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
     color: #ffffff !important;
-    border: 1px solid #0f172a !important;
-    box-shadow: none !important;
+    border: 1px solid #b91c1c !important;
+    box-shadow: 0 1px 2px rgba(185, 28, 28, 0.18) !important;
+    white-space: nowrap !important;
 }
 button.bg-red-600:hover,
 button.bg-red-500:hover,
@@ -232,11 +236,27 @@ button.bg-blue-600:hover,
 button.bg-purple-600:hover,
 button.bg-amber-600:hover,
 button.bg-indigo-600:hover,
+button.bg-gray-900:hover,
+button.bg-slate-900:hover,
+button.bg-black:hover,
 a.bg-red-600:hover,
 a.bg-emerald-600:hover,
+a.bg-gray-900:hover,
 .gradient-btn:hover {
-    background: #1e293b !important;
-    border-color: #1e293b !important;
+    background: linear-gradient(135deg, #b91c1c 0%, #991b1b 100%) !important;
+    border-color: #991b1b !important;
+}
+
+/* Keep all header/tab buttons & badges crisp on 1 line */
+.page-content button,
+.top-bar button {
+    white-space: nowrap;
+}
+
+/* Light, airy table spacing */
+table tbody td {
+    padding-top: 0.7rem;
+    padding-bottom: 0.7rem;
 }
 
 html.dark button.bg-red-600,
@@ -246,17 +266,21 @@ html.dark button.bg-blue-600,
 html.dark button.bg-purple-600,
 html.dark button.bg-amber-600,
 html.dark button.bg-indigo-600,
+html.dark button.bg-gray-900,
+html.dark button.bg-slate-900,
+html.dark button.bg-black,
 html.dark a.bg-red-600,
 html.dark a.bg-emerald-600,
 html.dark .gradient-btn {
-    background: #f8fafc !important;
-    color: #0f172a !important;
-    border-color: #f8fafc !important;
+    background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%) !important;
+    color: #ffffff !important;
+    border-color: #dc2626 !important;
 }
 html.dark button.bg-red-600:hover,
 html.dark button.bg-emerald-600:hover,
+html.dark button.bg-gray-900:hover,
 html.dark .gradient-btn:hover {
-    background: #e2e8f0 !important;
+    background: linear-gradient(135deg, #dc2626 0%, #b91c1c 100%) !important;
 }
 
 /* Soft Action Buttons (Edit/Reset, etc.) -> Clean neutral outline */

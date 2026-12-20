@@ -194,33 +194,35 @@
         else if (activeHargaTab === 'laporan') bodyHtml = renderTabLaporanOrderMinimal();
 
         container.innerHTML = `
-        <div class="mb-5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-gray-200/80 dark:border-gray-800 pb-4">
-            <div>
-                <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                    ${isMinimalistTab ? '<i class="fas fa-layer-group text-gray-800 dark:text-gray-200"></i>' : '<i class="fas fa-tags text-red-600"></i>'}
-                    <span>${isMinimalistTab ? (activeHargaTab === 'orders' ? 'Input & Daftar Order Franchise' : 'Laporan Khusus Order Franchise') : 'Rincian Harga & Margin Franchise'}</span>
-                    ${!isMinimalistTab ? '<span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-300">Khusus Admin</span>' : ''}
-                </h1>
-                <p class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                    ${activeHargaTab === 'orders'
-                        ? 'Catat orderan mitra, pantau daftar orderan per tanggal, dan sinkronkan stok gudang secara otomatis.'
-                        : activeHargaTab === 'laporan'
-                        ? 'Rekapitulasi orderan franchise per tanggal, per mitra/booth, serta total pemakaian varian bahan.'
-                        : 'Pantau harga beli supplier, untung stokis per porsi/paket (1kg, ½kg, ¼kg, Custom gram), dan cetak nota untuk mitra.'}
-                </p>
+        <div class="mb-5 border-b border-gray-200/80 dark:border-gray-800 pb-3.5 space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div class="min-w-0">
+                    <h1 class="text-lg sm:text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2 flex-wrap">
+                        ${isMinimalistTab ? '<i class="fas fa-layer-group text-gray-700 dark:text-gray-200"></i>' : '<i class="fas fa-tags text-gray-700 dark:text-gray-200"></i>'}
+                        <span class="whitespace-nowrap">${isMinimalistTab ? (activeHargaTab === 'orders' ? 'Input & Daftar Order Franchise' : 'Laporan Khusus Order Franchise') : 'Rincian Harga & Margin Franchise'}</span>
+                        ${!isMinimalistTab ? '<span class="whitespace-nowrap inline-flex items-center text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-red-50 dark:bg-red-900/30 text-red-600 dark:text-red-300 border border-red-200/70 dark:border-red-800/50">Khusus Admin</span>' : ''}
+                    </h1>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5 truncate">
+                        ${activeHargaTab === 'orders'
+                            ? 'Catat order mitra per tanggal dan sinkronkan stok gudang otomatis.'
+                            : activeHargaTab === 'laporan'
+                            ? 'Rekap order franchise per tanggal, mitra/booth, dan pemakaian varian bahan.'
+                            : 'Harga beli supplier, margin stokis per porsi/paket, dan cetak nota mitra.'}
+                    </p>
+                </div>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <button onclick="FranchiseApp.switchHargaTab('daftar')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${tabBtnCls('daftar')}">
+            <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+                <button onclick="FranchiseApp.switchHargaTab('daftar')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${tabBtnCls('daftar')}">
                     <i class="fas fa-table mr-1.5"></i>Daftar Harga & Margin
                 </button>
-                <button onclick="FranchiseApp.switchHargaTab('orders')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${tabBtnCls('orders')}">
+                <button onclick="FranchiseApp.switchHargaTab('orders')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${tabBtnCls('orders')}">
                     <i class="fas fa-clipboard-list"></i>Input & Daftar Order
-                    ${totalNotaPending > 0 ? `<span class="px-1.5 py-0.5 text-[10px] rounded-full ${isMinimalistTab ? 'bg-gray-200 text-gray-900' : 'bg-gray-100 text-gray-800'} font-bold">${totalNotaPending}</span>` : ''}
+                    ${totalNotaPending > 0 ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-white/25 font-bold">${totalNotaPending}</span>` : ''}
                 </button>
-                <button onclick="FranchiseApp.switchHargaTab('laporan')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer ${tabBtnCls('laporan')}">
+                <button onclick="FranchiseApp.switchHargaTab('laporan')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${tabBtnCls('laporan')}">
                     <i class="fas fa-chart-bar mr-1.5"></i>Laporan Order
                 </button>
-                <button onclick="FranchiseApp.switchHargaTab('nota')" class="px-3.5 py-2 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${tabBtnCls('nota')}">
+                <button onclick="FranchiseApp.switchHargaTab('nota')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${tabBtnCls('nota')}">
                     <i class="fas fa-receipt"></i>Cetak Nota Cepat
                 </button>
             </div>
@@ -2140,26 +2142,26 @@
         const pendingOrders = stateOrders.filter(o => o.status_order === 'menunggu');
 
         container.innerHTML = `
-        <div class="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-gray-200 dark:border-gray-800 pb-4">
+        <div class="mb-5 border-b border-gray-200 dark:border-gray-800 pb-3.5 space-y-3">
             <div>
-                <h1 class="text-xl sm:text-2xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                    <i class="fas fa-cart-flatbed text-gray-800 dark:text-gray-200"></i>
+                <h1 class="text-lg sm:text-xl font-bold text-gray-900 dark:text-white flex items-center gap-2">
+                    <i class="fas fa-cart-flatbed text-gray-700 dark:text-gray-200"></i>
                     <span>${isAdmin ? 'Belanja Supplier & Order Masuk Mitra' : 'Order Bahan ke Pusat & Belanja Booth'}</span>
                 </h1>
-                <p class="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+                <p class="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
                     ${isAdmin
-                        ? 'Catat belanja supplier dengan detail harga per paket & gramasi, serta pantau pembukuan harian, bulanan, dan tahunan.'
+                        ? 'Catat belanja supplier per paket & gramasi, serta pantau pembukuan otomatis.'
                         : 'Kirim permintaan bahan ke Gudang Pusat atau catat belanja mandiri booth Anda.'}
                 </p>
             </div>
-            <div class="flex flex-wrap gap-2">
-                <button onclick="FranchiseApp.switchBelanjaTab('utama')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border ${activeBelanjaTab === 'utama' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
+            <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+                <button onclick="FranchiseApp.switchBelanjaTab('utama')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer border ${activeBelanjaTab === 'utama' ? 'bg-red-600 text-white border-red-600' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
                     ${isAdmin ? '<i class="fas fa-truck-loading mr-1.5"></i>Belanja ke Supplier' : '<i class="fas fa-paper-plane mr-1.5"></i>Kirim Order ke Pusat'}
                 </button>
-                <button onclick="FranchiseApp.switchBelanjaTab('kedua')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border flex items-center gap-1.5 ${activeBelanjaTab === 'kedua' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
-                    ${isAdmin ? `<i class="fas fa-inbox"></i>Order Masuk Mitra ${pendingOrders.length ? `<span class="px-1.5 py-0.5 text-[10px] rounded-full bg-gray-200 text-gray-900 font-bold">${pendingOrders.length}</span>` : ''}` : '<i class="fas fa-bag-shopping"></i>Belanja Mandiri / Luar'}
+                <button onclick="FranchiseApp.switchBelanjaTab('kedua')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer border inline-flex items-center gap-1.5 ${activeBelanjaTab === 'kedua' ? 'bg-red-600 text-white border-red-600' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
+                    ${isAdmin ? `<i class="fas fa-inbox"></i>Order Masuk Mitra ${pendingOrders.length ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-gray-100 text-gray-900 font-bold">${pendingOrders.length}</span>` : ''}` : '<i class="fas fa-bag-shopping"></i>Belanja Mandiri / Luar'}
                 </button>
-                <button onclick="FranchiseApp.switchBelanjaTab('riwayat')" class="px-3.5 py-2 rounded-xl text-xs font-semibold cursor-pointer border ${activeBelanjaTab === 'riwayat' ? 'bg-gray-900 text-white border-gray-900' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
+                <button onclick="FranchiseApp.switchBelanjaTab('riwayat')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer border ${activeBelanjaTab === 'riwayat' ? 'bg-red-600 text-white border-red-600' : 'bg-white dark:bg-gray-900 text-gray-600 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:bg-gray-50'}">
                     <i class="fas fa-book mr-1.5"></i>Riwayat & Pembukuan
                 </button>
             </div>
@@ -2582,8 +2584,8 @@
                     </select>` : `
                     <input type="text" id="belanja-add-nama-bebas" placeholder="Contoh: Es Batu Kristal" class="w-full rounded-xl px-3 py-2 text-xs font-semibold ${CLS_WAJIB}">`}
                 </div>
-                <div class="lg:col-span-3">
-                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Berat / Gramasi per Paket (gr)</label>
+                <div class="lg:col-span-2">
+                    <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Berat / Gramasi</label>
                     <div class="flex gap-1.5">
                         <select id="belanja-add-kemasan" onchange="FranchiseApp.toggleCustomGram('belanja'); FranchiseApp.onBelanjaInputPreview(true)" class="w-full rounded-xl px-2.5 py-2 text-xs font-semibold ${CLS_EDITABLE}">
                             <option value="1000">1 kg (1000 gr)</option>
@@ -2612,8 +2614,8 @@
                     <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Harga / Paket (Rp)</label>
                     <input type="number" id="belanja-add-harga" value="0" min="0" ${isMitraOrderKePusat ? 'readonly' : ''} oninput="FranchiseApp.onBelanjaInputPreview(false)" class="w-full rounded-xl px-2.5 py-2 text-xs font-bold text-right ${isMitraOrderKePusat ? CLS_AUTO : CLS_WAJIB}">
                 </div>
-                <div class="lg:col-span-1">
-                    <button type="button" onclick="FranchiseApp.addBelanjaDraftItem(${isAdmin}, ${isMitraOrderKePusat})" class="w-full bg-gray-900 hover:bg-black text-white font-semibold py-2 px-3 rounded-xl text-xs cursor-pointer">
+                <div class="lg:col-span-2 flex items-end">
+                    <button type="button" onclick="FranchiseApp.addBelanjaDraftItem(${isAdmin}, ${isMitraOrderKePusat})" class="w-full whitespace-nowrap bg-red-600 hover:bg-red-700 text-white font-semibold py-2 px-4 rounded-lg text-xs cursor-pointer">
                         + Tambah
                     </button>
                 </div>
