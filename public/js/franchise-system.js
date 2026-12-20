@@ -213,17 +213,17 @@
             </div>
             <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
                 <button onclick="FranchiseApp.switchHargaTab('daftar')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${tabBtnCls('daftar')}">
-                    <i class="fas fa-table mr-1.5"></i>Daftar Harga & Margin
+                    <i class="fas fa-table mr-1.5"></i>Harga & Margin
                 </button>
                 <button onclick="FranchiseApp.switchHargaTab('orders')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${tabBtnCls('orders')}">
-                    <i class="fas fa-clipboard-list"></i>Input & Daftar Order
+                    <i class="fas fa-clipboard-list"></i>Order Mitra
                     ${totalNotaPending > 0 ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-white/25 font-bold">${totalNotaPending}</span>` : ''}
                 </button>
                 <button onclick="FranchiseApp.switchHargaTab('laporan')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${tabBtnCls('laporan')}">
-                    <i class="fas fa-chart-bar mr-1.5"></i>Laporan Order
+                    <i class="fas fa-chart-bar mr-1.5"></i>Rekap Order
                 </button>
                 <button onclick="FranchiseApp.switchHargaTab('nota')" class="shrink-0 whitespace-nowrap px-3.5 py-2 rounded-lg text-xs font-semibold transition cursor-pointer inline-flex items-center gap-1.5 ${tabBtnCls('nota')}">
-                    <i class="fas fa-receipt"></i>Cetak Nota Cepat
+                    <i class="fas fa-receipt"></i>Cetak Nota
                 </button>
             </div>
         </div>
@@ -439,160 +439,185 @@
         const gramPorsiInit = Math.round((beratInit / porsiInit) * 100) / 100;
 
         modal.innerHTML = `
-        <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-3xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
-            <div class="flex items-center justify-between pb-3 border-b border-gray-200 dark:border-gray-800 mb-4">
+        <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-start justify-between pb-3.5 border-b border-gray-200 dark:border-gray-800 mb-5">
                 <div>
-                    <h3 class="font-bold text-base sm:text-lg text-gray-900 dark:text-white">${b ? 'Edit' : 'Tambah'} Harga Bahan Baku Franchise</h3>
-                    <p class="text-[11px] text-gray-500">Atur harga paket utama, gramasi per sachet/porsi, dan cek kalkulasi custom gramasi atau kelipatan otomatis.</p>
+                    <h3 class="font-bold text-base sm:text-lg text-gray-900 dark:text-white">${b ? 'Edit' : 'Tambah'} Harga Bahan Baku</h3>
+                    <p class="text-xs text-gray-500 mt-0.5">Cukup ikuti 3 langkah di bawah — modal, untung Rp, dan margin % dihitung otomatis.</p>
                 </div>
-                <button onclick="document.getElementById('modal-franchise-harga').classList.add('hidden')" class="w-8 h-8 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 flex items-center justify-center cursor-pointer"><i class="fas fa-times"></i></button>
+                <button onclick="document.getElementById('modal-franchise-harga').classList.add('hidden')" class="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 hover:text-gray-900 flex items-center justify-center cursor-pointer shrink-0"><i class="fas fa-times"></i></button>
             </div>
-            <form onsubmit="FranchiseApp.saveHargaForm(event)" class="space-y-4">
+
+            <form onsubmit="FranchiseApp.saveHargaForm(event)" class="space-y-5">
                 <input type="hidden" id="fh-id" value="${b ? b.id : ''}">
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Nama Bahan Baku *</label>
-                        <input type="text" id="fh-nama" required value="${b ? esc(b.nama_bahan) : ''}" placeholder="Contoh: Dark Choco" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                <!-- LANGKAH 1 -->
+                <div class="space-y-3">
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-red-600 text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">1</span>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">Data Bahan Baku</h4>
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Berat 1 Paket Utama (gram) *</label>
-                        <input type="number" id="fh-berat" required min="1" value="${beratInit}" oninput="FranchiseApp.previewHargaModal('berat')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="sm:col-span-2">
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Nama Bahan *</label>
+                            <input type="text" id="fh-nama" required value="${b ? esc(b.nama_bahan) : ''}" placeholder="Contoh: Dark Choco" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Isi 1 Paket (gram) *</label>
+                            <input type="number" id="fh-berat" required min="1" value="${beratInit}" oninput="FranchiseApp.previewHargaModal('berat')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                            <p class="text-[10px] text-gray-400 mt-1">1000 gr = 1 kg</p>
+                        </div>
                     </div>
                 </div>
 
-                <div>
-                    <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Link ke Stok Gudang (Otomatis Potong Stok saat Order)</label>
-                    <select id="fh-barang-id" class="w-full rounded-xl px-3.5 py-2 text-xs font-semibold ${CLS_EDITABLE}">
-                        <option value="">-- Otomatis Cocokkan Nama Bahan --</option>
-                        ${stateBarangList.map(br => `<option value="${br.id}" ${b && String(b.barang_id) === String(br.id) ? 'selected' : ''}>${esc(br.nama_barang)} (Stok: ${Number(br.stok_gudang || 0).toLocaleString('id-ID')} ${esc(br.satuan_resep || 'gr')})</option>`).join('')}
-                    </select>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Beli Supplier (Rp) *</label>
-                        <input type="number" id="fh-beli" required min="0" value="${b ? b.harga_beli_supplier : ''}" placeholder="78000" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                <!-- LANGKAH 2 -->
+                <div class="space-y-3 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-red-600 text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">2</span>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">Harga Beli & Harga Jual ke Mitra</h4>
                     </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Markup / Dasar (Rp) *</label>
-                        <input type="number" id="fh-markup" required min="0" value="${b ? b.harga_markup : ''}" placeholder="80000" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Jumlah Sachet / Porsi *</label>
-                        <input type="number" id="fh-porsi" required min="1" step="any" value="${porsiInit}" oninput="FranchiseApp.previewHargaModal('porsi')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Gram / Sachet (gr)</label>
-                        <input type="number" id="fh-gram-porsi" min="0.1" step="any" value="${gramPorsiInit}" oninput="FranchiseApp.previewHargaModal('gram_porsi')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Jual Mitra per Sachet / Porsi (Rp) *</label>
-                        <input type="number" id="fh-mitra-porsi" required min="0" value="${b ? b.harga_mitra_porsi : ''}" placeholder="4000" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-bold ${CLS_WAJIB}">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-600 dark:text-gray-400 mb-1">Modal per Sachet / Porsi (Otomatis)</label>
-                        <input type="text" id="fh-prev-modal-porsi" readonly class="w-full rounded-xl px-3.5 py-2 text-sm ${CLS_AUTO}">
-                    </div>
-                </div>
-
-                <!-- Ringkasan Perhitungan Per Gram, Per Sachet, & Per Paket -->
-                <div class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50/70 dark:bg-gray-800/40 space-y-3">
-                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
-                            <span class="text-[10px] font-semibold uppercase text-gray-400">Untung / Sachet</span>
-                            <div id="fh-prev-margin-porsi" class="text-sm font-bold text-gray-900 dark:text-white">Rp 0</div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Beli di Supplier (Rp) *</label>
+                            <input type="number" id="fh-beli" required min="0" value="${b ? b.harga_beli_supplier : ''}" placeholder="Contoh: 78000" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                            <p class="text-[10px] text-gray-400 mt-1">Uang yang dibayar ke supplier per 1 paket.</p>
                         </div>
                         <div>
-                            <span class="text-[10px] font-semibold uppercase text-gray-400">Harga Paket Utama</span>
-                            <div id="fh-prev-paket-mitra" class="text-sm font-bold text-gray-900 dark:text-white">Rp 0</div>
-                        </div>
-                        <div>
-                            <span class="text-[10px] font-semibold uppercase text-gray-400">Untung / Paket (dr Supplier)</span>
-                            <div id="fh-prev-untung-paket" class="text-sm font-bold text-gray-900 dark:text-white">Rp 0</div>
-                        </div>
-                        <div>
-                            <span class="text-[10px] font-semibold uppercase text-gray-400">Harga Jual / Gram</span>
-                            <div id="fh-prev-jual-gram" class="text-sm font-bold text-gray-900 dark:text-white">Rp 0/gr</div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Dasar / Tambah Ongkir (Rp)</label>
+                            <input type="number" id="fh-markup" min="0" value="${b ? b.harga_markup : ''}" placeholder="Kosongkan = sama dgn harga beli" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                            <p class="text-[10px] text-gray-400 mt-1">Opsional. Misal 80000 untuk tutup ongkir/plastik.</p>
                         </div>
                     </div>
-                    <div class="grid grid-cols-3 gap-3 pt-2.5 border-t border-gray-200 dark:border-gray-700 text-xs text-gray-600 dark:text-gray-300">
-                        <div>Beli Supplier/gr: <strong id="fh-prev-beli-gram" class="text-gray-900 dark:text-white">Rp 0</strong></div>
-                        <div>Markup/gr: <strong id="fh-prev-markup-gram" class="text-gray-900 dark:text-white">Rp 0</strong></div>
-                        <div>Untung/gr (dr Supplier): <strong id="fh-prev-untung-gram" class="text-gray-900 dark:text-white">Rp 0</strong></div>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">1 Paket Jadi Berapa Porsi? *</label>
+                            <input type="number" id="fh-porsi" required min="1" step="any" value="${porsiInit}" oninput="FranchiseApp.previewHargaModal('porsi')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_WAJIB}">
+                            <p class="text-[10px] text-gray-400 mt-1">Contoh: 22 cup / sachet.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Takaran / Porsi (gr)</label>
+                            <input type="number" id="fh-gram-porsi" min="0.1" step="any" value="${gramPorsiInit}" oninput="FranchiseApp.previewHargaModal('gram_porsi')" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_AUTO}">
+                            <p class="text-[10px] text-gray-400 mt-1">Terisi otomatis dari berat ÷ porsi.</p>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga Jual Mitra / Porsi *</label>
+                            <input type="number" id="fh-mitra-porsi" required min="0" value="${b ? b.harga_mitra_porsi : ''}" placeholder="Contoh: 4000" oninput="FranchiseApp.previewHargaModal()" class="w-full rounded-xl px-3.5 py-2 text-sm font-bold ${CLS_WAJIB}">
+                            <p class="text-[10px] text-gray-400 mt-1">Harga tagih ke mitra per 1 porsi.</p>
+                        </div>
                     </div>
                 </div>
 
-                <!-- Simulasi Custom Gramasi & Kelipatan Ratusan Gram / Kg -->
-                <div class="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
-                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                        <div>
-                            <h4 class="text-xs font-bold text-gray-900 dark:text-white">Kalkulator Custom Gramasi & Kelipatan (Ratusan Gram / Kg / Pcs)</h4>
-                            <p class="text-[11px] text-gray-500">Ubah gramasi (misal 650 gr) atau jumlah sachet untuk melihat harga sesuai takaran per sachet & per gram.</p>
+                <!-- LANGKAH 3: HASIL OTOMATIS -->
+                <div class="space-y-2.5 pt-4 border-t border-gray-100 dark:border-gray-800">
+                    <div class="flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-bold inline-flex items-center justify-center shrink-0">3</span>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-700 dark:text-gray-300">Hasil Hitungan Otomatis (Anda Tidak Perlu Isi)</h4>
+                    </div>
+                    <input type="hidden" id="fh-prev-modal-porsi" value="Rp 0">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+                            <span class="text-[10px] font-semibold uppercase text-gray-400 block">Modal / Porsi</span>
+                            <div id="fh-prev-modal-porsi-text" class="text-sm font-bold text-gray-900 dark:text-white mt-0.5">Rp 0</div>
+                        </div>
+                        <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+                            <span class="text-[10px] font-semibold uppercase text-gray-400 block">Untung / Porsi</span>
+                            <div id="fh-prev-margin-porsi" class="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">Rp 0</div>
+                        </div>
+                        <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50">
+                            <span class="text-[10px] font-semibold uppercase text-gray-400 block">Harga Jual 1 Paket</span>
+                            <div id="fh-prev-paket-mitra" class="text-sm font-bold text-gray-900 dark:text-white mt-0.5">Rp 0</div>
+                        </div>
+                        <div class="p-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-emerald-50/70 dark:bg-emerald-950/30">
+                            <span class="text-[10px] font-semibold uppercase text-emerald-700 dark:text-emerald-300 block">Untung 1 Paket</span>
+                            <div id="fh-prev-untung-paket" class="text-sm font-bold text-emerald-700 dark:text-emerald-300 mt-0.5">Rp 0</div>
                         </div>
                     </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+                    <div class="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-gray-500 px-1">
+                        <span>Beli/gr: <strong id="fh-prev-beli-gram" class="text-gray-700 dark:text-gray-200">Rp 0</strong></span>
+                        <span>Jual/gr: <strong id="fh-prev-jual-gram" class="text-gray-700 dark:text-gray-200">Rp 0</strong></span>
+                        <span>Untung/gr: <strong id="fh-prev-untung-gram" class="text-gray-700 dark:text-gray-200">Rp 0</strong></span>
+                        <span class="hidden" id="fh-prev-markup-gram">Rp 0</span>
+                    </div>
+                </div>
+
+                <!-- PENGATURAN OPSIONAL (TERLIPAT AGAR RAPI) -->
+                <details class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    <summary class="px-4 py-2.5 text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer select-none flex items-center justify-between">
+                        <span><i class="fas fa-sliders mr-1.5 text-gray-400"></i>Pengaturan Tambahan (Opsional: Stok Gudang, Harga ½ & ¼ kg)</span>
+                        <i class="fas fa-chevron-down text-[10px] text-gray-400"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-2 border-t border-gray-100 dark:border-gray-800 space-y-3">
                         <div>
-                            <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Cek Gramasi Custom (gram)</label>
-                            <input type="number" id="fh-sim-gram" value="650" min="1" oninput="FranchiseApp.previewHargaModal('sim_gram')" class="w-full rounded-xl px-3 py-2 text-xs font-bold ${CLS_WAJIB}">
-                            <div class="flex flex-wrap gap-1 mt-1.5">
-                                <button type="button" onclick="FranchiseApp.setModalSimGram(100)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">100 gr</button>
-                                <button type="button" onclick="FranchiseApp.setModalSimGram(250)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">250 gr</button>
-                                <button type="button" onclick="FranchiseApp.setModalSimGram(500)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">500 gr</button>
-                                <button type="button" onclick="FranchiseApp.setModalSimGram(650)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">650 gr</button>
-                                <button type="button" onclick="FranchiseApp.setModalSimGram(1000)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">1 kg</button>
+                            <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Sambungkan ke Stok Gudang (biar stok otomatis terpotong saat order)</label>
+                            <select id="fh-barang-id" class="w-full rounded-xl px-3 py-2 text-xs font-semibold ${CLS_EDITABLE}">
+                                <option value="">-- Otomatis Cocokkan Nama Bahan --</option>
+                                ${stateBarangList.map(br => `<option value="${br.id}" ${b && String(b.barang_id) === String(br.id) ? 'selected' : ''}>${esc(br.nama_barang)} (Stok: ${Number(br.stok_gudang || 0).toLocaleString('id-ID')} ${esc(br.satuan_resep || 'gr')})</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Harga Khusus ½ kg (Kosong = otomatis 50%)</label>
+                                <input type="number" id="fh-half" min="0" value="${b && b.harga_half_kg != null ? b.harga_half_kg : ''}" placeholder="Otomatis setengah harga" class="w-full rounded-xl px-3 py-2 text-xs font-semibold ${CLS_EDITABLE}">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Harga Khusus ¼ kg (Kosong = otomatis 25%)</label>
+                                <input type="number" id="fh-quarter" min="0" value="${b && b.harga_quarter_kg != null ? b.harga_quarter_kg : ''}" placeholder="Otomatis seperempat harga" class="w-full rounded-xl px-3 py-2 text-xs font-semibold ${CLS_EDITABLE}">
                             </div>
                         </div>
-                        <div>
-                            <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Atau Dikali Jumlah Sachet / Pcs</label>
-                            <input type="number" id="fh-sim-pcs" value="10" min="0.1" step="0.1" oninput="FranchiseApp.previewHargaModal('sim_pcs')" class="w-full rounded-xl px-3 py-2 text-xs font-bold ${CLS_WAJIB}">
-                            <p class="text-[10px] text-gray-400 mt-1.5">Mengubah jumlah pcs otomatis menghitung total gramasi (pcs × gr/sachet).</p>
+                    </div>
+                </details>
+
+                <!-- SIMULASI CUSTOM GRAMASI (TERLIPAT AGAR RAPI) -->
+                <details class="rounded-xl border border-gray-200 dark:border-gray-800 bg-white dark:bg-gray-900">
+                    <summary class="px-4 py-2.5 text-xs font-semibold text-gray-700 dark:text-gray-300 cursor-pointer select-none flex items-center justify-between">
+                        <span><i class="fas fa-calculator mr-1.5 text-gray-400"></i>Cek Simulasi Harga Custom Gram / Kelipatan (Opsional)</span>
+                        <i class="fas fa-chevron-down text-[10px] text-gray-400"></i>
+                    </summary>
+                    <div class="px-4 pb-4 pt-3 border-t border-gray-100 dark:border-gray-800 space-y-3">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Cek Gramasi Custom (gram)</label>
+                                <input type="number" id="fh-sim-gram" value="500" min="1" oninput="FranchiseApp.previewHargaModal('sim_gram')" class="w-full rounded-xl px-3 py-2 text-xs font-bold ${CLS_WAJIB}">
+                                <div class="flex flex-wrap gap-1 mt-1.5">
+                                    <button type="button" onclick="FranchiseApp.setModalSimGram(250)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">250 gr</button>
+                                    <button type="button" onclick="FranchiseApp.setModalSimGram(500)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">500 gr</button>
+                                    <button type="button" onclick="FranchiseApp.setModalSimGram(650)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">650 gr</button>
+                                    <button type="button" onclick="FranchiseApp.setModalSimGram(1000)" class="px-2 py-0.5 rounded border border-gray-200 text-[10px] font-semibold text-gray-700 hover:bg-gray-50 cursor-pointer">1 kg</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-gray-600 dark:text-gray-300 mb-1">Atau Dikali Jumlah Porsi / Sachet</label>
+                                <input type="number" id="fh-sim-pcs" value="10" min="0.1" step="0.1" oninput="FranchiseApp.previewHargaModal('sim_pcs')" class="w-full rounded-xl px-3 py-2 text-xs font-bold ${CLS_WAJIB}">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 text-xs">
+                            <div><span class="text-[10px] text-gray-400 block">Est. Isi</span><strong id="fh-sim-est-pcs">-</strong></div>
+                            <div><span class="text-[10px] text-gray-400 block">Modal</span><strong id="fh-sim-beli">Rp 0</strong></div>
+                            <div><span class="text-[10px] text-gray-400 block">Dasar</span><strong id="fh-sim-markup">Rp 0</strong></div>
+                            <div><span class="text-[10px] text-gray-400 block">Jual Mitra</span><strong id="fh-sim-jual">Rp 0</strong></div>
+                            <div><span class="text-[10px] text-gray-400 block">Untung</span><strong id="fh-sim-untung">Rp 0</strong></div>
+                        </div>
+                        <div class="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl">
+                            <table class="w-full text-[11px]">
+                                <thead>
+                                    <tr class="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700 text-gray-500 uppercase">
+                                        <th class="px-2.5 py-1.5 text-left">Berat</th>
+                                        <th class="px-2.5 py-1.5 text-center">Est. Porsi</th>
+                                        <th class="px-2.5 py-1.5 text-right">Beli</th>
+                                        <th class="px-2.5 py-1.5 text-right">Dasar</th>
+                                        <th class="px-2.5 py-1.5 text-right">Jual Mitra</th>
+                                        <th class="px-2.5 py-1.5 text-right">Untung</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="fh-kelipatan-tbody"></tbody>
+                            </table>
                         </div>
                     </div>
+                </details>
 
-                    <div id="fh-sim-result-box" class="grid grid-cols-2 sm:grid-cols-5 gap-2 p-3 rounded-xl bg-gray-50 dark:bg-gray-800/50 border border-gray-200 dark:border-gray-700 text-xs mb-3">
-                        <div><span class="text-[10px] text-gray-400 block">Estimasi Isi</span><strong id="fh-sim-est-pcs">-</strong></div>
-                        <div><span class="text-[10px] text-gray-400 block">Modal Supplier</span><strong id="fh-sim-beli">Rp 0</strong></div>
-                        <div><span class="text-[10px] text-gray-400 block">Harga Markup</span><strong id="fh-sim-markup">Rp 0</strong></div>
-                        <div><span class="text-[10px] text-gray-400 block">Harga Jual Mitra</span><strong id="fh-sim-jual">Rp 0</strong></div>
-                        <div><span class="text-[10px] text-gray-400 block">Untung Stokis</span><strong id="fh-sim-untung">Rp 0</strong></div>
-                    </div>
-
-                    <div class="overflow-x-auto border border-gray-200 dark:border-gray-800 rounded-xl">
-                        <table class="w-full text-[11px]">
-                            <thead>
-                                <tr class="bg-gray-50 dark:bg-gray-800/60 border-b border-gray-200 dark:border-gray-700 text-gray-500 uppercase">
-                                    <th class="px-2.5 py-1.5 text-left">Kelipatan Berat</th>
-                                    <th class="px-2.5 py-1.5 text-center">Est. Sachet</th>
-                                    <th class="px-2.5 py-1.5 text-right">Beli Supplier</th>
-                                    <th class="px-2.5 py-1.5 text-right">Harga Markup</th>
-                                    <th class="px-2.5 py-1.5 text-right">Jual Mitra</th>
-                                    <th class="px-2.5 py-1.5 text-right">Untung</th>
-                                </tr>
-                            </thead>
-                            <tbody id="fh-kelipatan-tbody"></tbody>
-                        </table>
-                    </div>
-                </div>
-
-                <!-- Pecahan Kemasan (Opsional Override) -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga ½ kg / 500gr (Kosongkan = otomatis 50%)</label>
-                        <input type="number" id="fh-half" min="0" value="${b && b.harga_half_kg != null ? b.harga_half_kg : ''}" placeholder="Otomatis 50% harga paket" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_EDITABLE}">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Harga ¼ kg / 250gr (Kosongkan = otomatis 25%)</label>
-                        <input type="number" id="fh-quarter" min="0" value="${b && b.harga_quarter_kg != null ? b.harga_quarter_kg : ''}" placeholder="Otomatis 25% harga paket" class="w-full rounded-xl px-3.5 py-2 text-sm font-semibold ${CLS_EDITABLE}">
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-2 pt-2 border-t border-gray-100 dark:border-gray-800">
-                    <button type="button" onclick="document.getElementById('modal-franchise-harga').classList.add('hidden')" class="px-4 py-2 rounded-xl border border-gray-300 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer">Batal</button>
-                    <button type="submit" class="bg-gray-900 hover:bg-black text-white font-semibold px-5 py-2.5 rounded-xl text-xs cursor-pointer">
+                <div class="flex justify-end gap-2 pt-3 border-t border-gray-100 dark:border-gray-800">
+                    <button type="button" onclick="document.getElementById('modal-franchise-harga').classList.add('hidden')" class="px-4 py-2 rounded-lg border border-gray-300 dark:border-gray-700 text-xs font-semibold text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 cursor-pointer">Batal</button>
+                    <button type="submit" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-5 py-2 rounded-lg text-xs cursor-pointer">
                         <i class="fas fa-save mr-1"></i> Simpan Harga Bahan
                     </button>
                 </div>
@@ -631,12 +656,16 @@
         const untungPerGram = jualPerGram - beliPerGram;
         const gramPerSachet = berat / porsi;
 
+        const marginPorsiPct = mitraPorsi > 0 ? Math.round((marginPorsi / mitraPorsi) * 1000) / 10 : 0;
+        const marginPaketPct = paketMitra > 0 ? Math.round((untungPaket / paketMitra) * 1000) / 10 : 0;
+
         const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
         const elModal = document.getElementById('fh-prev-modal-porsi');
         if (elModal) elModal.value = rp(modalPorsi);
-        setTxt('fh-prev-margin-porsi', rp(marginPorsi));
+        setTxt('fh-prev-modal-porsi-text', rp(modalPorsi));
+        setTxt('fh-prev-margin-porsi', `${rp(marginPorsi)} (${marginPorsiPct}%)`);
         setTxt('fh-prev-paket-mitra', `${rp(paketMitra)} (${berat} gr)`);
-        setTxt('fh-prev-untung-paket', rp(untungPaket));
+        setTxt('fh-prev-untung-paket', `${rp(untungPaket)} (${marginPaketPct}%)`);
         setTxt('fh-prev-jual-gram', `${rp(Math.round(jualPerGram * 10) / 10)}/gr`);
         setTxt('fh-prev-beli-gram', `${rp(Math.round(beliPerGram * 10) / 10)}/gr`);
         setTxt('fh-prev-markup-gram', `${rp(Math.round(markupPerGram * 10) / 10)}/gr`);

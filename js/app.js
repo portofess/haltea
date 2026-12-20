@@ -1620,10 +1620,10 @@ function updateSidebarIcons() {
     if (isDesktopLayout()) {
         const collapsed = mainApp?.classList.contains('sidebar-collapsed');
         if (desktopIcon) {
-            desktopIcon.className = collapsed ? 'fas fa-angles-right text-sm' : 'fas fa-angles-left text-sm';
+            desktopIcon.className = collapsed ? 'fas fa-bars text-sm' : 'fas fa-times text-sm';
         }
         if (desktopBtn) {
-            desktopBtn.title = collapsed ? 'Tampilkan Sidebar' : 'Sembunyikan Sidebar';
+            desktopBtn.title = collapsed ? 'Buka Menu' : 'Tutup Menu';
         }
         if (mobileIcon) mobileIcon.className = 'fas fa-bars text-base';
     } else {
@@ -1637,11 +1637,8 @@ function updateSidebarIcons() {
 function initDesktopSidebarState() {
     const mainApp = document.getElementById('main-app');
     if (!mainApp || !isDesktopLayout()) return;
-    if (localStorage.getItem('sidebar-collapsed') === '1') {
-        mainApp.classList.add('sidebar-collapsed');
-    } else {
-        mainApp.classList.remove('sidebar-collapsed');
-    }
+    // Default collapsed so user clicks the 3-line button to open sidebar
+    mainApp.classList.add('sidebar-collapsed');
     updateSidebarIcons();
 }
 
@@ -1794,8 +1791,13 @@ window.addEventListener('resize', () => {
 async function showPage(pageId) {
     currentPageId = pageId;
 
-    // Auto-close sidebar on mobile/tablet after clicking
+    // Auto-close sidebar on BOTH mobile and desktop whenever entering a menu
     closeSidebarMobile();
+    if (isDesktopLayout()) {
+        const mainApp = document.getElementById('main-app');
+        if (mainApp) mainApp.classList.add('sidebar-collapsed');
+        updateSidebarIcons();
+    }
 
     // Scroll main container to top when changing pages
     const mainEl = document.querySelector('main');
