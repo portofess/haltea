@@ -1368,8 +1368,9 @@ let hasSpokenOpeningVoice = false;
 
 function executeWelcomeVoice(force = false) {
     if (!('speechSynthesis' in window)) return;
-    if (!force && hasSpokenOpeningVoice) return;
+    if (!force && (hasSpokenOpeningVoice || sessionStorage.getItem('haltea_welcome_spoken') === '1')) return;
     hasSpokenOpeningVoice = true;
+    try { sessionStorage.setItem('haltea_welcome_spoken', '1'); } catch (e) {}
 
     try {
         window.speechSynthesis.cancel();
@@ -5954,6 +5955,20 @@ function initSplashScreen() {
     const progressBar = document.getElementById('splash-progress-bar');
     if (!splash) return;
 
+    // Never replay opening splash/audio on page refresh or when already logged in
+    let alreadySeen = false;
+    try {
+        alreadySeen = sessionStorage.getItem('haltea_splash_seen') === '1' || Boolean(localStorage.getItem('auth_token'));
+    } catch (e) {}
+
+    if (alreadySeen) {
+        splashDismissed = true;
+        splash.style.display = 'none';
+        return;
+    }
+
+    try { sessionStorage.setItem('haltea_splash_seen', '1'); } catch (e) {}
+
     // Trigger smooth fade-in
     setTimeout(() => {
         if (logoContainer) {
@@ -5966,18 +5981,10 @@ function initSplashScreen() {
         playWelcomeAudio();
     }, 100);
 
-    // Auto unlock audio on any early touch/click/interaction
-    const autoPlayTrigger = () => {
-        playWelcomeAudio();
-    };
-    window.addEventListener('click', autoPlayTrigger, { once: true });
-    window.addEventListener('touchstart', autoPlayTrigger, { once: true });
-    window.addEventListener('pointerdown', autoPlayTrigger, { once: true });
-
-    // Auto dismiss splash and transition to login after ~5 seconds
+    // Auto dismiss splash and transition to login after ~3.5 seconds
     setTimeout(() => {
         dismissSplashScreen();
-    }, 5000);
+    }, 3500);
 }
 
 function dismissSplashScreen() {

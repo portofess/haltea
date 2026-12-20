@@ -1430,39 +1430,43 @@
 <body
     class="bg-gray-50 dark:bg-[#080c14] text-gray-900 dark:text-gray-100 h-screen overflow-hidden">
 
-    <!-- ===== EXCLUSIVE HALTEA SPLASH SCREEN (INTRO ANIMATION) ===== -->
-    <div id="app-splash-screen" class="fixed inset-0 w-full h-full z-[200] flex flex-col items-center justify-center bg-gradient-to-br from-[#9b0b1c] via-[#bd1326] to-[#60000a] text-white select-none transition-opacity duration-1000">
-        <!-- Ambient radial glow background effect -->
-        <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(255,255,255,0.18)_0%,transparent_70%)] pointer-events-none"></div>
-
-        <div id="splash-logo-container" class="relative z-10 flex flex-col items-center text-center px-6 transition-all duration-1000 transform opacity-0 scale-90">
-            <!-- Haltea Logo with subtle glowing aura -->
-            <div class="relative w-28 h-28 sm:w-32 sm:h-32 rounded-full p-1.5 bg-white/20 backdrop-blur-md shadow-2xl border border-white/30 mb-5 flex items-center justify-center animate-pulse">
-                <div class="w-full h-full rounded-full overflow-hidden bg-white shadow-inner flex items-center justify-center">
+    <!-- ===== EXCLUSIVE HALTEA SPLASH SCREEN (ONLY ONCE PER SESSION) ===== -->
+    <div id="app-splash-screen" class="fixed inset-0 w-full h-full z-[200] flex flex-col items-center justify-center bg-[#0f172a] text-white select-none transition-opacity duration-700">
+        <script>
+            try {
+                if (sessionStorage.getItem('haltea_splash_seen') === '1' || localStorage.getItem('auth_token')) {
+                    document.getElementById('app-splash-screen').style.display = 'none';
+                }
+            } catch (e) {}
+        </script>
+        <div id="splash-logo-container" class="relative z-10 flex flex-col items-center text-center px-6 transition-all duration-700 transform opacity-0 scale-90">
+            <!-- Haltea Logo -->
+            <div class="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl p-1 bg-white/10 border border-white/20 mb-5 flex items-center justify-center">
+                <div class="w-full h-full rounded-xl overflow-hidden bg-white flex items-center justify-center">
                     <img src="haltea-logo.png" alt="Haltea Indonesia Logo" class="w-full h-full object-cover">
                 </div>
             </div>
 
             <!-- Brand Typography -->
-            <h1 class="text-3xl sm:text-4xl font-extrabold tracking-wider text-white drop-shadow-md">
+            <h1 class="text-2xl sm:text-3xl font-extrabold tracking-wider text-white">
                 HALTEA
             </h1>
-            <p class="text-xs sm:text-sm font-semibold tracking-[0.25em] text-red-100 uppercase mt-1 drop-shadow-xs">
+            <p class="text-[11px] font-semibold tracking-[0.25em] text-slate-400 uppercase mt-1">
                 INDONESIA
             </p>
-            <p class="text-[11px] sm:text-xs text-red-200/90 mt-2 font-semibold tracking-wider max-w-xs">
+            <p class="text-[11px] text-slate-400 mt-2 font-medium tracking-wide max-w-xs">
                 Point of Sales & Inventory
             </p>
 
-            <!-- Elegant Loading Line -->
-            <div class="w-28 h-1 bg-white/20 rounded-full mt-6 overflow-hidden">
-                <div id="splash-progress-bar" class="h-full bg-white rounded-full w-0 transition-all duration-[4500ms] ease-out"></div>
+            <!-- Minimal Loading Line -->
+            <div class="w-28 h-1 bg-white/15 rounded-full mt-6 overflow-hidden">
+                <div id="splash-progress-bar" class="h-full bg-white rounded-full w-0 transition-all duration-[3000ms] ease-out"></div>
             </div>
         </div>
     </div>
 
     <!-- ===== LOGIN SCREEN ===== -->
-    <div id="login-screen" class="fixed inset-0 w-full h-full min-h-screen z-[100] flex flex-col items-center justify-center p-4 bg-gradient-to-br from-[#9b0b1c] via-[#bd1326] to-[#60000a] select-none overflow-y-auto">
+    <div id="login-screen" class="fixed inset-0 w-full h-full min-h-screen z-[100] flex flex-col items-center justify-center p-4 bg-[#fafafa] select-none overflow-y-auto">
         <!-- Ambient radial glow background effect -->
         <div class="relative z-10 w-full max-w-sm bg-white dark:bg-gray-900 rounded-3xl p-7 sm:p-8 shadow-2xl shadow-black/50 border border-white/30 dark:border-gray-800">
             <!-- Logo & Brand Header -->
