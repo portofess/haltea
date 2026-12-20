@@ -1528,14 +1528,7 @@ window.renderBottomNav = renderBottomNav;
 const TOP_NAV_GROUPS = {
     admin: [
         { label: 'Dashboard', page: 'dashboard' },
-        {
-            label: 'Franchise',
-            items: [
-                { page: 'harga_franchise', tab: 'daftar', icon: 'fa-tags', title: 'Harga & Margin Bahan', desc: 'Atur modal supplier, jual mitra & untung (%)' },
-                { page: 'harga_franchise', tab: 'orders', icon: 'fa-clipboard-list', title: 'Order & Nota Mitra', desc: 'Catat permintaan mitra & cetak nota/PDF' },
-                { page: 'belanja_bahan', icon: 'fa-truck-loading', title: 'Belanja ke Supplier', desc: 'Catat belanja stok gudang ke supplier' },
-            ]
-        },
+        { label: 'Franchise', page: 'harga_franchise', matchPages: ['harga_franchise', 'belanja_bahan'] },
         {
             label: 'Stok & Menu',
             items: [
@@ -1614,7 +1607,8 @@ function renderTopNavMenu(role) {
 
     container.innerHTML = groups.map(g => {
         if (!g.items) {
-            return `<button type="button" data-nav-page="${g.page}" onclick="openTopNavItem('${g.page}')" class="top-nav-trigger">${g.label}</button>`;
+            const matchAttr = (g.matchPages || [g.page]).join(',');
+            return `<button type="button" data-nav-page="${g.page}" data-match-pages="${matchAttr}" onclick="openTopNavItem('${g.page}')" class="top-nav-trigger">${g.label}</button>`;
         }
         const pagesAttr = [...new Set(g.items.map(i => i.page))].join(',');
         return `
@@ -1641,7 +1635,8 @@ function renderTopNavMenu(role) {
 function updateTopNavActive(pageId) {
     document.querySelectorAll('#top-nav-menu .top-nav-trigger').forEach(btn => {
         btn.classList.remove('active');
-        if (btn.dataset.navPage === pageId) btn.classList.add('active');
+        const matches = (btn.dataset.matchPages || btn.dataset.navPage || '').split(',');
+        if (matches.includes(pageId)) btn.classList.add('active');
     });
     document.querySelectorAll('#top-nav-menu .top-nav-group').forEach(grp => {
         const pages = (grp.dataset.groupPages || '').split(',');

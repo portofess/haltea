@@ -193,7 +193,7 @@
         else if (activeHargaTab === 'orders') bodyHtml = renderTabOrdersMinimal();
         else if (activeHargaTab === 'laporan') bodyHtml = renderTabLaporanOrderMinimal();
 
-        // Render child tabs into the attached header sub-navigation bar
+        // Render unified Franchise child tabs into the attached header sub-navigation bar
         const subnavBar = document.getElementById('top-subnav-bar');
         if (subnavBar) {
             subnavBar.classList.remove('hidden');
@@ -202,7 +202,7 @@
                     <i class="fas fa-table text-[11px]"></i><span>Harga & Margin</span>
                 </button>
                 <button type="button" onclick="FranchiseApp.switchHargaTab('orders')" class="subnav-tab ${activeHargaTab === 'orders' ? 'active' : ''}">
-                    <i class="fas fa-clipboard-list text-[11px]"></i><span>Order Mitra</span>
+                    <i class="fas fa-clipboard-list text-[11px]"></i><span>Order & Nota Mitra</span>
                     ${totalNotaPending > 0 ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-red-100 text-red-700 font-bold">${totalNotaPending}</span>` : ''}
                 </button>
                 <button type="button" onclick="FranchiseApp.switchHargaTab('laporan')" class="subnav-tab ${activeHargaTab === 'laporan' ? 'active' : ''}">
@@ -210,6 +210,9 @@
                 </button>
                 <button type="button" onclick="FranchiseApp.switchHargaTab('nota')" class="subnav-tab ${activeHargaTab === 'nota' ? 'active' : ''}">
                     <i class="fas fa-receipt text-[11px]"></i><span>Cetak Nota</span>
+                </button>
+                <button type="button" onclick="showPage('belanja_bahan')" class="subnav-tab">
+                    <i class="fas fa-truck-loading text-[11px]"></i><span>Belanja Supplier</span>
                 </button>`;
         }
 
@@ -2177,17 +2180,39 @@
         const subnavBar = document.getElementById('top-subnav-bar');
         if (subnavBar) {
             subnavBar.classList.remove('hidden');
-            subnavBar.innerHTML = `
-                <button type="button" onclick="FranchiseApp.switchBelanjaTab('utama')" class="subnav-tab ${activeBelanjaTab === 'utama' ? 'active' : ''}">
-                    <i class="fas ${isAdmin ? 'fa-truck-loading' : 'fa-paper-plane'} text-[11px]"></i><span>${isAdmin ? 'Belanja ke Supplier' : 'Kirim Order ke Pusat'}</span>
-                </button>
-                <button type="button" onclick="FranchiseApp.switchBelanjaTab('kedua')" class="subnav-tab ${activeBelanjaTab === 'kedua' ? 'active' : ''}">
-                    <i class="fas ${isAdmin ? 'fa-inbox' : 'fa-bag-shopping'} text-[11px]"></i><span>${isAdmin ? 'Order Masuk Mitra' : 'Belanja Mandiri / Luar'}</span>
-                    ${isAdmin && pendingOrders.length ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-red-100 text-red-700 font-bold">${pendingOrders.length}</span>` : ''}
-                </button>
-                <button type="button" onclick="FranchiseApp.switchBelanjaTab('riwayat')" class="subnav-tab ${activeBelanjaTab === 'riwayat' ? 'active' : ''}">
-                    <i class="fas fa-book text-[11px]"></i><span>Riwayat & Pembukuan</span>
-                </button>`;
+            if (isAdmin) {
+                subnavBar.innerHTML = `
+                    <button type="button" onclick="window.openTopNavItem('harga_franchise','daftar')" class="subnav-tab">
+                        <i class="fas fa-table text-[11px]"></i><span>Harga & Margin</span>
+                    </button>
+                    <button type="button" onclick="window.openTopNavItem('harga_franchise','orders')" class="subnav-tab">
+                        <i class="fas fa-clipboard-list text-[11px]"></i><span>Order & Nota Mitra</span>
+                        ${pendingOrders.length ? `<span class="px-1.5 py-0.2 text-[10px] rounded-full bg-red-100 text-red-700 font-bold">${pendingOrders.length}</span>` : ''}
+                    </button>
+                    <button type="button" onclick="window.openTopNavItem('harga_franchise','laporan')" class="subnav-tab">
+                        <i class="fas fa-chart-bar text-[11px]"></i><span>Rekap Order</span>
+                    </button>
+                    <button type="button" onclick="window.openTopNavItem('harga_franchise','nota')" class="subnav-tab">
+                        <i class="fas fa-receipt text-[11px]"></i><span>Cetak Nota</span>
+                    </button>
+                    <button type="button" onclick="FranchiseApp.switchBelanjaTab('utama')" class="subnav-tab ${activeBelanjaTab === 'utama' ? 'active' : ''}">
+                        <i class="fas fa-truck-loading text-[11px]"></i><span>Belanja Supplier</span>
+                    </button>
+                    <button type="button" onclick="FranchiseApp.switchBelanjaTab('riwayat')" class="subnav-tab ${activeBelanjaTab === 'riwayat' ? 'active' : ''}">
+                        <i class="fas fa-book text-[11px]"></i><span>Riwayat Belanja</span>
+                    </button>`;
+            } else {
+                subnavBar.innerHTML = `
+                    <button type="button" onclick="FranchiseApp.switchBelanjaTab('utama')" class="subnav-tab ${activeBelanjaTab === 'utama' ? 'active' : ''}">
+                        <i class="fas fa-paper-plane text-[11px]"></i><span>Kirim Order ke Pusat</span>
+                    </button>
+                    <button type="button" onclick="FranchiseApp.switchBelanjaTab('kedua')" class="subnav-tab ${activeBelanjaTab === 'kedua' ? 'active' : ''}">
+                        <i class="fas fa-bag-shopping text-[11px]"></i><span>Belanja Mandiri / Luar</span>
+                    </button>
+                    <button type="button" onclick="FranchiseApp.switchBelanjaTab('riwayat')" class="subnav-tab ${activeBelanjaTab === 'riwayat' ? 'active' : ''}">
+                        <i class="fas fa-book text-[11px]"></i><span>Riwayat & Pembukuan</span>
+                    </button>`;
+            }
         }
 
         container.innerHTML = `
