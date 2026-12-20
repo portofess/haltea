@@ -547,6 +547,57 @@ html.dark .top-nav-trigger.active {
     white-space: normal;
 }
 
+/* ----- Attached Sub-Header Bar (Child Navigation under Top Bar) ----- */
+.subnav-bar {
+    background: var(--mc-surface);
+    border-bottom: 1px solid var(--mc-border);
+    padding: 0 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    overflow-x: auto;
+    position: sticky;
+    top: 52px;
+    z-index: 30;
+}
+@media (min-width: 640px) {
+    .subnav-bar {
+        padding: 0 1.5rem;
+    }
+}
+.subnav-bar.hidden {
+    display: none !important;
+}
+.subnav-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.65rem 0.9rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--mc-muted);
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    white-space: nowrap;
+    cursor: pointer;
+    box-shadow: none !important;
+    transition: color 0.15s ease, border-color 0.15s ease;
+}
+.subnav-tab:hover {
+    color: var(--mc-ink);
+}
+.subnav-tab.active {
+    color: #dc2626 !important;
+    border-bottom-color: #dc2626 !important;
+    font-weight: 700;
+}
+html.dark .subnav-tab.active {
+    color: #f87171 !important;
+    border-bottom-color: #f87171 !important;
+}
+
 /* ----- Semantic Minimal Badges (only tiny status indicators) ----- */
 .mc-badge-success {
     background: var(--mc-success-bg) !important;

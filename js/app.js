@@ -2001,6 +2001,11 @@ async function showPage(pageId) {
 
     window.currentPageId = pageId;
     if (typeof updateTopNavActive === 'function') updateTopNavActive(pageId);
+    const subnavBar = document.getElementById('top-subnav-bar');
+    if (subnavBar && pageId !== 'harga_franchise' && pageId !== 'belanja_bahan') {
+        subnavBar.classList.add('hidden');
+        subnavBar.innerHTML = '';
+    }
     const loaders = {
         dashboard: loadDashboard,
         harga_franchise: () => window.FranchiseApp?.loadHargaFranchisePage(),
