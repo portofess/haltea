@@ -1843,6 +1843,18 @@ async function showPage(pageId) {
         stopKaryawanCamera();
     }
 
+    // Update clean monochrome topbar breadcrumb (Role / Current Page)
+    const topRole = document.getElementById('topbar-role-label');
+    const topTitle = document.getElementById('topbar-page-title');
+    if (topRole) {
+        const r = currentUser?.role || 'kasir';
+        topRole.textContent = r === 'admin' ? 'Admin Gudang' : (r === 'mitra' ? 'Mitra Booth' : 'Kasir');
+    }
+    if (topTitle) {
+        const navItem = ADMIN_NAV.find(x => x.id === pageId);
+        topTitle.textContent = navItem ? navItem.label : pageId.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+    }
+
     window.currentPageId = pageId;
     const loaders = {
         dashboard: loadDashboard,

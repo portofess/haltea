@@ -1,0 +1,424 @@
+/* ============================================================
+   HALTEA - MONOCHROME MINIMALIST ADMIN DESIGN SYSTEM
+   Skill: .agents/skills/monochrome-minimal-admin/SKILL.md
+   Applies cleanly across Admin, Mitra, and Kasir views.
+   ============================================================ */
+
+:root {
+    --mc-bg: #ffffff;
+    --mc-surface: #fafafa;
+    --mc-surface-active: #f3f4f6;
+    --mc-border: #e5e7eb;
+    --mc-border-subtle: #f1f5f9;
+    --mc-ink: #0f172a;
+    --mc-ink-hover: #1e293b;
+    --mc-muted: #64748b;
+    --mc-label: #94a3b8;
+    --mc-success-bg: #ecfdf5;
+    --mc-success-ink: #059669;
+    --mc-warn-bg: #fffbeb;
+    --mc-warn-ink: #b45309;
+    --mc-danger-ink: #ef4444;
+    --mc-link-ink: #2563eb;
+}
+
+html.dark {
+    --mc-bg: #0f1115;
+    --mc-surface: #161920;
+    --mc-surface-active: #20242d;
+    --mc-border: #262b36;
+    --mc-border-subtle: #1c2029;
+    --mc-ink: #f8fafc;
+    --mc-ink-hover: #e2e8f0;
+    --mc-muted: #94a3b8;
+    --mc-label: #64748b;
+    --mc-success-bg: rgba(16, 185, 129, 0.14);
+    --mc-success-ink: #34d399;
+    --mc-warn-bg: rgba(245, 158, 11, 0.14);
+    --mc-warn-ink: #fbbf24;
+    --mc-danger-ink: #f87171;
+    --mc-link-ink: #60a5fa;
+}
+
+/* ----- Base Canvas ----- */
+body,
+main,
+#main-app {
+    background-color: var(--mc-bg) !important;
+    color: var(--mc-ink) !important;
+}
+
+/* Clean Login Screen */
+#login-screen {
+    background: var(--mc-surface) !important;
+    background-image: none !important;
+}
+#login-screen .glass-card,
+#login-screen .glass-modal,
+#login-screen form {
+    background-image: none !important;
+}
+
+/* Remove colorful gradients on brand text */
+.gradient-text {
+    background: none !important;
+    -webkit-background-clip: initial !important;
+    background-clip: initial !important;
+    -webkit-text-fill-color: var(--mc-ink) !important;
+    color: var(--mc-ink) !important;
+}
+
+/* ----- Flat Minimal Surfaces (Sidebar, Header, Cards, Tables, Modals) ----- */
+.glass-sidebar,
+#sidebar {
+    background: var(--mc-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-right: 1px solid var(--mc-border) !important;
+    box-shadow: none !important;
+}
+
+.top-bar {
+    background: var(--mc-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-bottom: 1px solid var(--mc-border) !important;
+    box-shadow: none !important;
+}
+
+.glass-card,
+.glass-panel,
+.glass-stat,
+.glass-table,
+.glass-modal {
+    background: var(--mc-bg) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid var(--mc-border) !important;
+    box-shadow: none !important;
+}
+
+.glass-stat:hover {
+    transform: none !important;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+}
+html.dark .glass-stat:hover {
+    border-color: #3b4252 !important;
+}
+
+/* Remove colored top/left accents on stat cards */
+.stat-card::before,
+.stat-card::after {
+    display: none !important;
+}
+
+/* ----- Sidebar Navigation Links (Reference Style) ----- */
+#sidebar-nav .sidebar-link,
+.sidebar-link {
+    border-left: none !important;
+    border-radius: 0.625rem !important;
+    color: var(--mc-muted) !important;
+    background: transparent !important;
+    font-weight: 500 !important;
+    padding: 0.6rem 0.75rem !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+#sidebar-nav .sidebar-link i,
+.sidebar-link i {
+    color: var(--mc-label) !important;
+    opacity: 1 !important;
+}
+
+#sidebar-nav .sidebar-link:hover,
+.sidebar-link:hover {
+    background: var(--mc-surface) !important;
+    color: var(--mc-ink) !important;
+}
+#sidebar-nav .sidebar-link:hover i,
+.sidebar-link:hover i {
+    color: var(--mc-ink) !important;
+}
+
+#sidebar-nav .sidebar-link.active,
+.sidebar-link.active {
+    background: var(--mc-surface-active) !important;
+    border-left: none !important;
+    color: var(--mc-ink) !important;
+    font-weight: 700 !important;
+    box-shadow: none !important;
+}
+#sidebar-nav .sidebar-link.active i,
+.sidebar-link.active i {
+    color: var(--mc-ink) !important;
+}
+
+/* Sidebar role badge monochrome */
+#sidebar-role-badge {
+    background: var(--mc-surface-active) !important;
+    color: var(--mc-muted) !important;
+    border: 1px solid var(--mc-border) !important;
+}
+#sidebar-role-badge .pulse-dot {
+    background: var(--mc-success-ink) !important;
+}
+
+/* ----- Tables (Ultra-Clean Reference Style) ----- */
+table thead tr,
+.data-table thead tr {
+    background: var(--mc-surface) !important;
+    border-bottom: 1px solid var(--mc-border) !important;
+}
+
+table thead th,
+.data-table thead th,
+table thead th[class*="bg-"] {
+    background-color: var(--mc-surface) !important;
+    color: var(--mc-label) !important;
+    font-size: 0.65rem !important;
+    font-weight: 700 !important;
+    letter-spacing: 0.06em !important;
+    text-transform: uppercase !important;
+    padding-top: 0.85rem !important;
+    padding-bottom: 0.85rem !important;
+    border-bottom: 1px solid var(--mc-border) !important;
+}
+
+table tbody tr {
+    border-bottom: 1px solid var(--mc-border-subtle) !important;
+    background: transparent !important;
+}
+table tbody tr:hover {
+    background: var(--mc-surface) !important;
+}
+
+/* Strip rainbow background tints inside table body cells */
+table tbody td[class*="bg-amber-"],
+table tbody td[class*="bg-emerald-"],
+table tbody td[class*="bg-sky-"],
+table tbody td[class*="bg-blue-"],
+table tbody td[class*="bg-purple-"],
+table tbody td[class*="bg-red-"] {
+    background-color: transparent !important;
+}
+
+/* Tabular numbers for financial/stock accuracy */
+h3, td, .tabular-nums {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ----- Primary Buttons -> Solid Charcoal #0F172A ----- */
+button.bg-red-600,
+button.bg-red-500,
+button.bg-emerald-600,
+button.bg-blue-600,
+button.bg-purple-600,
+button.bg-amber-600,
+button.bg-indigo-600,
+a.bg-red-600,
+a.bg-emerald-600,
+.gradient-btn {
+    background: #0f172a !important;
+    background-image: none !important;
+    color: #ffffff !important;
+    border: 1px solid #0f172a !important;
+    box-shadow: none !important;
+}
+button.bg-red-600:hover,
+button.bg-red-500:hover,
+button.bg-emerald-600:hover,
+button.bg-blue-600:hover,
+button.bg-purple-600:hover,
+button.bg-amber-600:hover,
+button.bg-indigo-600:hover,
+a.bg-red-600:hover,
+a.bg-emerald-600:hover,
+.gradient-btn:hover {
+    background: #1e293b !important;
+    border-color: #1e293b !important;
+}
+
+html.dark button.bg-red-600,
+html.dark button.bg-red-500,
+html.dark button.bg-emerald-600,
+html.dark button.bg-blue-600,
+html.dark button.bg-purple-600,
+html.dark button.bg-amber-600,
+html.dark button.bg-indigo-600,
+html.dark a.bg-red-600,
+html.dark a.bg-emerald-600,
+html.dark .gradient-btn {
+    background: #f8fafc !important;
+    color: #0f172a !important;
+    border-color: #f8fafc !important;
+}
+html.dark button.bg-red-600:hover,
+html.dark button.bg-emerald-600:hover,
+html.dark .gradient-btn:hover {
+    background: #e2e8f0 !important;
+}
+
+/* Soft Action Buttons (Edit/Reset, etc.) -> Clean neutral outline */
+button.bg-blue-50,
+button.bg-red-50,
+button.bg-emerald-50,
+button.bg-amber-50,
+button.bg-sky-100,
+button.bg-purple-50 {
+    background: var(--mc-surface) !important;
+    color: var(--mc-ink) !important;
+    border: 1px solid var(--mc-border) !important;
+    box-shadow: none !important;
+}
+button.bg-blue-50:hover,
+button.bg-red-50:hover,
+button.bg-emerald-50:hover,
+button.bg-amber-50:hover,
+button.bg-sky-100:hover,
+button.bg-purple-50:hover {
+    background: var(--mc-surface-active) !important;
+}
+
+/* Keep small delete trash icon subtle crimson like reference */
+button:has(> .fa-trash),
+button:has(> .fa-trash-alt) {
+    color: var(--mc-danger-ink) !important;
+    background: transparent !important;
+    border-color: transparent !important;
+}
+button:has(> .fa-trash):hover,
+button:has(> .fa-trash-alt):hover {
+    background: rgba(239, 68, 68, 0.08) !important;
+}
+
+/* ----- Neutralize Colored Heading Icons & KPI Boxes ----- */
+.page-content h1 i,
+.page-content h2 i,
+.page-content h3 i {
+    color: var(--mc-ink) !important;
+}
+
+/* Colored KPI icon squares -> neutral grey */
+.page-content div[class*="rounded-xl"][class*="bg-red-50"],
+.page-content div[class*="rounded-xl"][class*="bg-emerald-50"],
+.page-content div[class*="rounded-xl"][class*="bg-blue-50"],
+.page-content div[class*="rounded-xl"][class*="bg-amber-50"],
+.page-content div[class*="rounded-xl"][class*="bg-purple-50"],
+.page-content div[class*="rounded-xl"][class*="bg-sky-50"] {
+    background: var(--mc-surface-active) !important;
+    border: 1px solid var(--mc-border) !important;
+}
+.page-content div[class*="rounded-xl"] > i {
+    color: var(--mc-ink) !important;
+}
+
+/* Remove heavy colored KPI card backgrounds */
+.page-content div[class*="rounded-2xl"][class*="bg-emerald-50"],
+.page-content div[class*="rounded-2xl"][class*="bg-red-50"],
+.page-content div[class*="rounded-2xl"][class*="bg-blue-50"],
+.page-content div[class*="rounded-2xl"][class*="bg-amber-50"],
+.page-content div[class*="rounded-2xl"][class*="bg-sky-50"],
+.page-content div[class*="rounded-3xl"][class*="border-amber-"],
+.page-content div[class*="rounded-3xl"][class*="border-sky-"] {
+    background: var(--mc-bg) !important;
+    border: 1px solid var(--mc-border) !important;
+}
+
+/* Neutralize loud colored headline text on stats to deep ink */
+.page-content h3[class*="text-red-"],
+.page-content h3[class*="text-blue-"],
+.page-content h3[class*="text-purple-"],
+.page-content h3[class*="text-amber-"],
+.page-content h3[class*="text-emerald-"] {
+    color: var(--mc-ink) !important;
+}
+
+/* ----- Clean Neutral Form Inputs ----- */
+input[type="text"],
+input[type="number"],
+input[type="date"],
+input[type="password"],
+input[type="email"],
+select,
+textarea {
+    background-color: var(--mc-bg) !important;
+    border: 1px solid #d1d5db !important;
+    color: var(--mc-ink) !important;
+    box-shadow: none !important;
+}
+html.dark input[type="text"],
+html.dark input[type="number"],
+html.dark input[type="date"],
+html.dark input[type="password"],
+html.dark input[type="email"],
+html.dark select,
+html.dark textarea {
+    border-color: var(--mc-border) !important;
+}
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none !important;
+    border-color: var(--mc-ink) !important;
+    box-shadow: 0 0 0 1px var(--mc-ink) !important;
+}
+input[readonly] {
+    background-color: var(--mc-surface) !important;
+    border-color: var(--mc-border) !important;
+    color: var(--mc-muted) !important;
+}
+
+/* ----- Mobile Bottom Navigation (Clean White Monochrome) ----- */
+#mobile-bottom-nav,
+nav.fixed.bottom-0 {
+    background: var(--mc-bg) !important;
+    border-top: 1px solid var(--mc-border) !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+}
+.mobile-nav-btn {
+    color: var(--mc-label) !important;
+}
+.mobile-nav-btn.active {
+    color: var(--mc-ink) !important;
+    font-weight: 700 !important;
+}
+.mobile-nav-btn.active i {
+    color: var(--mc-ink) !important;
+}
+
+/* ----- Minimal Scrollbar ----- */
+::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+::-webkit-scrollbar-thumb {
+    background: #d1d5db;
+    border-radius: 999px;
+}
+html.dark ::-webkit-scrollbar-thumb {
+    background: #334155;
+}
+
+/* ----- Semantic Minimal Badges (only tiny status indicators) ----- */
+.mc-badge-success {
+    background: var(--mc-success-bg) !important;
+    color: var(--mc-success-ink) !important;
+    border: none !important;
+}
+.mc-badge-warn {
+    background: var(--mc-warn-bg) !important;
+    color: var(--mc-warn-ink) !important;
+    border: none !important;
+}
+.mc-status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 9999px;
+    background: #10b981;
+    display: inline-block;
+}

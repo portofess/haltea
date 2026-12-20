@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id" class="dark">
+<html lang="id">
 
 <head>
     <meta charset="UTF-8">
@@ -12,7 +12,7 @@
         content="Sistem informasi prediksi kebutuhan stok bahan baku minuman Haltea menggunakan metode SES (Single Exponential Smoothing) dengan evaluasi WMAPE.">
     <!-- PWA & Mobile Web App Meta Tags -->
     <link rel="manifest" href="manifest.json">
-    <meta name="theme-color" content="#dc2626">
+    <meta name="theme-color" content="#ffffff">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="HALTEA">
@@ -27,7 +27,7 @@
             darkMode: 'class',
             theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } }
         }
-        const savedTheme = localStorage.theme || 'dark';
+        const savedTheme = localStorage.theme || 'light';
         document.documentElement.classList.toggle('dark', savedTheme === 'dark');
     </script>
     <style>
@@ -1424,6 +1424,7 @@
             }
         }
     </style>
+    <link rel="stylesheet" href="css/monochrome.css?v=5.0.0">
 </head>
 
 <body
@@ -1565,13 +1566,16 @@
             </div>
 
             <!-- Navigation -->
-            <nav id="sidebar-nav" class="flex-1 py-3 px-3 space-y-1 overflow-y-auto">
-                <!-- Admin-only items will be shown/hidden via JS -->
+            <div class="px-4 pt-4 pb-1 flex-shrink-0">
+                <span class="text-[10px] font-bold tracking-widest uppercase text-slate-400">MENU</span>
+            </div>
+            <nav id="sidebar-nav" class="flex-1 py-1.5 px-3 space-y-0.5 overflow-y-auto">
+                <!-- Admin/Mitra/Kasir items will be rendered via JS -->
             </nav>
 
             <!-- Official System Watermark in Sidebar -->
             <div class="px-3 py-2 border-t border-gray-100 dark:border-gray-800 text-[10px] text-gray-400 dark:text-gray-500 font-semibold tracking-wider uppercase text-center flex items-center justify-center gap-1.5">
-                <i class="fas fa-shield-halved text-red-500 text-xs"></i>
+                <i class="fas fa-shield-halved text-slate-400 text-xs"></i>
                 <span>Official HALTEA Indonesia</span>
             </div>
 
@@ -1592,25 +1596,29 @@
         <main class="flex-1 min-w-0 overflow-y-auto bg-gray-50 dark:bg-[#080c14] scroll-smooth">
 
             <!-- Top Header Bar -->
-            <div class="top-bar flex items-center justify-between px-3 sm:px-4 py-2.5 sm:py-3 border-b border-gray-200/50 dark:border-gray-800/50 sticky top-0 z-30">
-                <div class="flex items-center gap-2.5 min-w-0">
+            <div class="top-bar flex items-center justify-between px-4 sm:px-6 py-3 sticky top-0 z-30">
+                <div class="flex items-center gap-3 min-w-0">
                     <button id="sidebar-collapse-desktop" type="button" title="Sembunyikan Sidebar" aria-label="Sembunyikan sidebar"
-                        class="hidden lg:flex w-9 h-9 flex-shrink-0 rounded-lg bg-gray-100 dark:bg-gray-800 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition hover:bg-gray-200 dark:hover:bg-gray-700">
-                        <i id="sidebar-desktop-icon" class="fas fa-angles-left text-sm"></i>
+                        class="hidden lg:flex w-8 h-8 flex-shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition">
+                        <i id="sidebar-desktop-icon" class="fas fa-angles-left text-xs"></i>
                     </button>
-                    <div class="flex items-center gap-2 cursor-pointer" onclick="showPage('dashboard')">
-                        <img src="haltea-logo.png" class="w-8 h-8 rounded-full object-cover border border-red-500/30 flex-shrink-0 shadow-xs" alt="Logo">
-                        <span class="font-extrabold text-lg gradient-text tracking-tight truncate">HALTEA</span>
+                    <div class="flex items-center gap-2 text-sm min-w-0">
+                        <span id="topbar-role-label" class="text-slate-400 font-medium hidden sm:inline">Console</span>
+                        <span class="text-slate-300 hidden sm:inline">/</span>
+                        <span id="topbar-page-title" class="font-bold text-slate-900 dark:text-white truncate">Dashboard</span>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 flex-shrink-0">
+                <div class="flex items-center gap-2.5 flex-shrink-0">
+                    <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
+                        <span class="mc-status-dot"></span> Sistem Aktif
+                    </span>
                     <button onclick="openHelpModal('overview')" title="Petunjuk & Panduan Penggunaan Sistem" aria-label="Petunjuk Penggunaan"
-                        class="text-xs font-semibold text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-white bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-xl px-3 py-1.5 shadow-2xs hover:bg-gray-50 dark:hover:bg-gray-700 transition active:scale-95 cursor-pointer">
-                        Butuh Petunjuk?
+                        class="text-xs font-semibold text-slate-700 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 transition cursor-pointer">
+                        Panduan
                     </button>
                     <button onclick="toggleTheme()" data-theme-toggle title="Ganti tema"
-                        class="w-9 h-9 rounded-lg bg-gray-100 dark:bg-gray-800 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700 transition active:scale-95">
-                        <i id="theme-icon" class="fas fa-sun text-sm"></i>
+                        class="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 transition">
+                        <i id="theme-icon" class="fas fa-moon text-xs"></i>
                     </button>
                 </div>
             </div>
@@ -4608,8 +4616,8 @@
         window.BASE_URL = window.location.origin;
     </script>
     <script src="js/haltea_data.js?v=4.7.0"></script>
-    <script src="js/app.js?v=4.8.0"></script>
-    <script src="js/franchise-system.js?v=4.8.0"></script>
+    <script src="js/app.js?v=5.0.0"></script>
+    <script src="js/franchise-system.js?v=5.0.0"></script>
     <script>
         // Service Worker Registration for PWA
         if ('serviceWorker' in navigator) {
