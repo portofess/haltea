@@ -1522,10 +1522,151 @@ function renderBottomNav(role) {
 }
 window.renderBottomNav = renderBottomNav;
 
+// ============================================================
+// DESKTOP TOP HORIZONTAL CATEGORIZED DROPDOWN MENU
+// ============================================================
+const TOP_NAV_GROUPS = {
+    admin: [
+        { label: 'Dashboard', page: 'dashboard' },
+        {
+            label: 'Franchise',
+            items: [
+                { page: 'harga_franchise', tab: 'daftar', icon: 'fa-tags', title: 'Harga & Margin Bahan', desc: 'Atur modal supplier, jual mitra & untung (%)' },
+                { page: 'harga_franchise', tab: 'orders', icon: 'fa-clipboard-list', title: 'Order & Nota Mitra', desc: 'Catat permintaan mitra & cetak nota/PDF' },
+                { page: 'belanja_bahan', icon: 'fa-truck-loading', title: 'Belanja ke Supplier', desc: 'Catat belanja stok gudang ke supplier' },
+            ]
+        },
+        {
+            label: 'Stok & Menu',
+            items: [
+                { page: 'stok', icon: 'fa-boxes', title: 'Stok Bahan Gudang', desc: 'Cek & tambah sisa stok bahan baku' },
+                { page: 'sop', icon: 'fa-utensils', title: 'Resep & Takaran Menu', desc: 'Atur gramasi bahan per cup minuman' },
+                { page: 'prediksi', icon: 'fa-chart-line', title: 'Prediksi Kebutuhan', desc: 'Perkiraan stok yg perlu disiapkan' },
+            ]
+        },
+        {
+            label: 'Keuangan',
+            items: [
+                { page: 'laporan_keuangan', icon: 'fa-file-invoice-dollar', title: 'Laporan Keuangan', desc: 'Untung/rugi, arus kas & tagihan mitra' },
+                { page: 'riwayat_transaksi', icon: 'fa-clock-rotate-left', title: 'Riwayat Transaksi', desc: 'Data penjualan seluruh booth' },
+            ]
+        },
+        {
+            label: 'Tim & Akun',
+            items: [
+                { page: 'absensi_staf', icon: 'fa-user-check', title: 'Absensi Karyawan', desc: 'Rekap kehadiran & jam kerja staf' },
+                { page: 'kelola_karyawan', icon: 'fa-users-gear', title: 'Kelola Akun', desc: 'Buat akun Admin, Mitra & Kasir' },
+            ]
+        }
+    ],
+    mitra: [
+        { label: 'Dashboard', page: 'dashboard' },
+        {
+            label: 'Kasir & Jualan',
+            items: [
+                { page: 'transaksi', icon: 'fa-shopping-cart', title: 'Kasir (POS)', desc: 'Input pesanan minuman pelanggan' },
+                { page: 'riwayat_transaksi', icon: 'fa-clock-rotate-left', title: 'Riwayat Penjualan', desc: 'Lihat & rekap transaksi booth' },
+            ]
+        },
+        {
+            label: 'Stok & Order',
+            items: [
+                { page: 'belanja_bahan', icon: 'fa-paper-plane', title: 'Order Bahan ke Pusat', desc: 'Pesan bahan ke gudang / belanja luar' },
+                { page: 'stok', icon: 'fa-boxes', title: 'Stok Bahan Booth', desc: 'Pantau sisa bahan baku booth' },
+                { page: 'sop', icon: 'fa-utensils', title: 'Resep & Takaran', desc: 'Takaran bahan baku per cup' },
+                { page: 'prediksi', icon: 'fa-chart-line', title: 'Prediksi Stok Booth', desc: 'Perkiraan belanja pekan depan' },
+            ]
+        },
+        {
+            label: 'Keuangan & Tim',
+            items: [
+                { page: 'laporan_keuangan', icon: 'fa-file-invoice-dollar', title: 'Laporan Keuangan Booth', desc: 'Omzet kasir, belanja & laba bersih' },
+                { page: 'absensi_staf', icon: 'fa-user-check', title: 'Cek Absensi Kasir', desc: 'Pantau jam masuk/pulang kasir' },
+                { page: 'kelola_karyawan', icon: 'fa-users-gear', title: 'Kelola Akun Kasir', desc: 'Buat login kasir khusus booth ini' },
+            ]
+        }
+    ],
+    kasir: [
+        { label: 'Dashboard', page: 'dashboard' },
+        { label: 'Kasir (POS)', page: 'transaksi' },
+        { label: 'Riwayat Jualan', page: 'riwayat_transaksi' },
+        { label: 'Stok Bahan', page: 'stok_karyawan' },
+        { label: 'Absensi Saya', page: 'absensi_karyawan' },
+    ]
+};
+
+async function openTopNavItem(pageId, tab) {
+    // Close any clicked dropdown state
+    document.querySelectorAll('.top-nav-group.open').forEach(g => g.classList.remove('open'));
+    if (pageId === 'harga_franchise' && tab && window.FranchiseApp && typeof window.FranchiseApp.switchHargaTab === 'function') {
+        await showPage('harga_franchise');
+        window.FranchiseApp.switchHargaTab(tab);
+        return;
+    }
+    await showPage(pageId);
+}
+window.openTopNavItem = openTopNavItem;
+
+function renderTopNavMenu(role) {
+    const container = document.getElementById('top-nav-menu');
+    if (!container) return;
+    const groups = TOP_NAV_GROUPS[role] || TOP_NAV_GROUPS.kasir;
+
+    container.innerHTML = groups.map(g => {
+        if (!g.items) {
+            return `<button type="button" data-nav-page="${g.page}" onclick="openTopNavItem('${g.page}')" class="top-nav-trigger">${g.label}</button>`;
+        }
+        const pagesAttr = [...new Set(g.items.map(i => i.page))].join(',');
+        return `
+        <div class="top-nav-group" data-group-pages="${pagesAttr}">
+            <button type="button" class="top-nav-trigger" onclick="this.parentElement.classList.toggle('open')">
+                <span>${g.label}</span>
+                <i class="fas fa-chevron-down text-[9px] opacity-60"></i>
+            </button>
+            <div class="top-nav-dropdown">
+                ${g.items.map(it => `
+                    <button type="button" data-dd-page="${it.page}" onclick="openTopNavItem('${it.page}', '${it.tab || ''}')" class="top-nav-dd-item">
+                        <i class="fas ${it.icon}"></i>
+                        <span class="min-w-0">
+                            <span class="dd-title">${it.title}</span>
+                            <span class="dd-desc">${it.desc}</span>
+                        </span>
+                    </button>
+                `).join('')}
+            </div>
+        </div>`;
+    }).join('');
+}
+
+function updateTopNavActive(pageId) {
+    document.querySelectorAll('#top-nav-menu .top-nav-trigger').forEach(btn => {
+        btn.classList.remove('active');
+        if (btn.dataset.navPage === pageId) btn.classList.add('active');
+    });
+    document.querySelectorAll('#top-nav-menu .top-nav-group').forEach(grp => {
+        const pages = (grp.dataset.groupPages || '').split(',');
+        const trigger = grp.querySelector('.top-nav-trigger');
+        if (trigger && pages.includes(pageId)) trigger.classList.add('active');
+    });
+    document.querySelectorAll('#top-nav-menu .top-nav-dd-item').forEach(item => {
+        item.classList.toggle('active', item.dataset.ddPage === pageId);
+    });
+}
+
+// Close open click-toggled dropdowns when clicking outside
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.top-nav-group')) {
+        document.querySelectorAll('.top-nav-group.open').forEach(g => g.classList.remove('open'));
+    }
+});
+
 function setupSidebar() {
     window.currentUser = currentUser;
     const role = currentUser?.role || 'kasir';
     const nama = currentUser?.nama || (role === 'admin' ? 'Admin Gudang Pusat' : (role === 'mitra' ? 'Mitra HALTEA' : 'Karyawan'));
+    const topName = document.getElementById('topbar-user-name');
+    if (topName) topName.textContent = nama;
+    renderTopNavMenu(role);
     document.getElementById('sidebar-name').textContent = nama;
     const avatarUrl = currentUser?.avatar || 'haltea-logo.png';
     const headerAvatarImg = document.getElementById('header-avatar-img');
@@ -1859,6 +2000,7 @@ async function showPage(pageId) {
     }
 
     window.currentPageId = pageId;
+    if (typeof updateTopNavActive === 'function') updateTopNavActive(pageId);
     const loaders = {
         dashboard: loadDashboard,
         harga_franchise: () => window.FranchiseApp?.loadHargaFranchisePage(),

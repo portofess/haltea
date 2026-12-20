@@ -1424,7 +1424,7 @@
             }
         }
     </style>
-    <link rel="stylesheet" href="css/monochrome.css?v=5.1.0">
+    <link rel="stylesheet" href="css/monochrome.css?v=5.3.0">
 </head>
 
 <body
@@ -1599,30 +1599,41 @@
         <!-- MAIN CONTENT -->
         <main class="flex-1 min-w-0 overflow-y-auto bg-gray-50 dark:bg-[#080c14] scroll-smooth">
 
-            <!-- Top Header Bar -->
-            <div class="top-bar flex items-center justify-between px-4 sm:px-6 py-3 sticky top-0 z-30">
-                <div class="flex items-center gap-3 min-w-0">
-                    <button id="sidebar-collapse-desktop" type="button" title="Sembunyikan Sidebar" aria-label="Sembunyikan sidebar"
-                        class="hidden lg:flex w-8 h-8 flex-shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 items-center justify-center text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-white transition">
-                        <i id="sidebar-desktop-icon" class="fas fa-angles-left text-xs"></i>
+            <!-- Top Header Bar (Desktop Horizontal Categorized Menu + Mobile Controls) -->
+            <div class="top-bar flex items-center justify-between gap-3 px-4 sm:px-6 py-2.5 sticky top-0 z-40">
+                <div class="flex items-center gap-3 min-w-0 shrink-0">
+                    <button id="sidebar-collapse-desktop" type="button" title="Buka Menu" aria-label="Buka menu"
+                        class="hidden w-8 h-8 flex-shrink-0 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 items-center justify-center text-gray-500 hover:text-gray-900 transition">
+                        <i id="sidebar-desktop-icon" class="fas fa-bars text-xs"></i>
                     </button>
-                    <div class="flex items-center gap-2 text-sm min-w-0">
-                        <span id="topbar-role-label" class="text-slate-400 font-medium hidden sm:inline">Console</span>
-                        <span class="text-slate-300 hidden sm:inline">/</span>
-                        <span id="topbar-page-title" class="font-bold text-slate-900 dark:text-white truncate">Dashboard</span>
-                    </div>
+                    <button type="button" onclick="showPage('dashboard')" class="flex items-center gap-2 cursor-pointer shrink-0">
+                        <img src="haltea-logo.png" class="w-8 h-8 rounded-lg object-cover border border-gray-200 dark:border-gray-700 bg-white" alt="HALTEA">
+                        <span class="font-extrabold text-base tracking-tight text-slate-900 dark:text-white">HALTEA</span>
+                    </button>
+                    <span id="topbar-role-label" class="hidden xl:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300 whitespace-nowrap">Console</span>
+                    <span id="topbar-page-title" class="lg:hidden text-xs font-bold text-slate-700 dark:text-gray-200 truncate">Dashboard</span>
                 </div>
-                <div class="flex items-center gap-2.5 flex-shrink-0">
-                    <span class="hidden md:inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600 dark:text-emerald-400">
-                        <span class="mc-status-dot"></span> Sistem Aktif
-                    </span>
+
+                <!-- Desktop Categorized Horizontal Dropdown Navigation -->
+                <nav id="top-nav-menu" class="hidden lg:flex items-center gap-0.5 justify-center flex-1 min-w-0"></nav>
+
+                <div class="flex items-center gap-2 flex-shrink-0">
                     <button onclick="openHelpModal('overview')" title="Petunjuk & Panduan Penggunaan Sistem" aria-label="Petunjuk Penggunaan"
-                        class="text-xs font-semibold text-slate-700 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-3 py-1.5 transition cursor-pointer">
+                        class="hidden sm:inline-flex items-center text-xs font-semibold text-slate-700 dark:text-gray-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-2.5 py-1.5 transition cursor-pointer whitespace-nowrap">
                         Panduan
                     </button>
                     <button onclick="toggleTheme()" data-theme-toggle title="Ganti tema"
-                        class="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 transition">
+                        class="w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 flex items-center justify-center text-gray-600 dark:text-gray-400 hover:bg-gray-50 dark:hover:bg-gray-700 transition cursor-pointer">
                         <i id="theme-icon" class="fas fa-moon text-xs"></i>
+                    </button>
+                    <button onclick="openProfileModal()" title="Profil Akun"
+                        class="hidden lg:inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-gray-50 dark:hover:bg-gray-700 text-xs font-semibold text-slate-700 dark:text-gray-200 transition cursor-pointer whitespace-nowrap">
+                        <i class="fas fa-user-circle text-sm text-gray-500"></i>
+                        <span id="topbar-user-name" class="max-w-[100px] truncate">Akun</span>
+                    </button>
+                    <button onclick="logout()" title="Keluar"
+                        class="hidden lg:inline-flex w-8 h-8 rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:bg-red-50 hover:border-red-200 hover:text-red-600 items-center justify-center text-gray-500 transition cursor-pointer">
+                        <i class="fas fa-arrow-right-from-bracket text-xs"></i>
                     </button>
                 </div>
             </div>
@@ -4620,8 +4631,8 @@
         window.BASE_URL = window.location.origin;
     </script>
     <script src="js/haltea_data.js?v=4.7.0"></script>
-    <script src="js/app.js?v=5.2.0"></script>
-    <script src="js/franchise-system.js?v=5.2.0"></script>
+    <script src="js/app.js?v=5.3.0"></script>
+    <script src="js/franchise-system.js?v=5.3.0"></script>
     <script>
         // Service Worker Registration for PWA
         if ('serviceWorker' in navigator) {

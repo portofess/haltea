@@ -428,6 +428,125 @@ html.dark ::-webkit-scrollbar-thumb {
     background: #334155;
 }
 
+/* ----- Top Horizontal Dropdown Navbar (Desktop) ----- */
+#main-app.layout-desktop #sidebar {
+    display: none !important;
+}
+#main-app.layout-desktop #sidebar-collapse-desktop {
+    display: none !important;
+}
+
+.top-nav-group {
+    position: relative;
+}
+.top-nav-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: var(--mc-muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color 0.15s ease, background-color 0.15s ease;
+}
+.top-nav-trigger:hover,
+.top-nav-group:hover .top-nav-trigger,
+.top-nav-trigger.active {
+    color: #dc2626 !important;
+    background: rgba(220, 38, 38, 0.06);
+}
+html.dark .top-nav-trigger:hover,
+html.dark .top-nav-group:hover .top-nav-trigger,
+html.dark .top-nav-trigger.active {
+    color: #f87171 !important;
+    background: rgba(248, 113, 113, 0.1);
+}
+
+.top-nav-dropdown {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    min-width: 260px;
+    background: var(--mc-bg);
+    border: 1px solid var(--mc-border);
+    border-radius: 1rem;
+    padding: 0.4rem;
+    box-shadow: 0 14px 36px rgba(15, 23, 42, 0.12);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(6px);
+    transition: opacity 0.15s ease, transform 0.15s ease, visibility 0.15s ease;
+    z-index: 60;
+}
+.top-nav-group:hover .top-nav-dropdown,
+.top-nav-group.open .top-nav-dropdown {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+/* Invisible hover bridge so moving mouse down into dropdown never closes it */
+.top-nav-group::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: 10px;
+}
+
+.top-nav-dd-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    width: 100%;
+    text-align: left;
+    padding: 0.6rem 0.75rem;
+    border-radius: 0.75rem;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+.top-nav-dd-item:hover {
+    background: var(--mc-surface-active);
+}
+.top-nav-dd-item.active .dd-title {
+    color: #dc2626 !important;
+}
+.top-nav-dd-item i {
+    margin-top: 0.15rem;
+    font-size: 0.8rem;
+    width: 16px;
+    text-align: center;
+    color: var(--mc-muted);
+    flex-shrink: 0;
+}
+.top-nav-dd-item.active i,
+.top-nav-dd-item:hover i {
+    color: #dc2626;
+}
+.dd-title {
+    display: block;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    color: var(--mc-ink);
+    line-height: 1.25;
+}
+.dd-desc {
+    display: block;
+    font-size: 0.6875rem;
+    font-weight: 400;
+    color: var(--mc-muted);
+    margin-top: 0.15rem;
+    line-height: 1.3;
+    white-space: normal;
+}
+
 /* ----- Semantic Minimal Badges (only tiny status indicators) ----- */
 .mc-badge-success {
     background: var(--mc-success-bg) !important;
